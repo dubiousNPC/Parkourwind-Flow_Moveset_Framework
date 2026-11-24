@@ -115,7 +115,7 @@ local GROUPS = {
     -- "fallen" after a botched fall that showed the Falling pose
     Stumble   = {
         -- the variants are only the fallback when no sequence could be planned
-        variants = { stumble = "pwfall1c", knockdown = "pwfall1b", fallen = "pwfall1up", falldown = "pwfall1c" },
+        variants = { stumble = "pwfall1c", knockdown = "pwfall1b", fallen = "pwfall101c", falldown = "pwfall1c" },
         seqVariants = { stumble = true, knockdown = true, fallen = true, falldown = true },
         variantPriority = { stumble = PRIORITY_SCRIPTED, knockdown = PRIORITY_SCRIPTED, fallen = PRIORITY_SCRIPTED,
                             falldown = PRIORITY_SCRIPTED },
