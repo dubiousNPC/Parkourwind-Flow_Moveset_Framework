@@ -145,6 +145,7 @@ comment, a marker satisfied only by a comment, and a renamed constant.
 ```sh
 python3 tools/sim/run_lua.py tools/sim/test_fsm.lua .
 python3 tools/sim/run_lua.py tools/sim/test_interop.lua .
+python3 tools/sim/run_lua.py tools/sim/test_walljump.lua .   # tap-grab and the wall jump (v0.87)
 ```
 
 Loads the real `main.lua` and `global/flow_amf_backend.lua` against mock

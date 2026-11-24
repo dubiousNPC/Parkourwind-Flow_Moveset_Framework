@@ -66,7 +66,19 @@ I.Settings.registerGroup({
         {
             key = "stateLedgeHang",
             name = "Ledge Hang",
-            description = "Catching overhead ledges in mid-air while holding jump (78-138% of player height). Turning this off also removes the per-frame ledge probe while airborne, and makes Shimmy and Wall Boost unreachable - both are entered only from a hang.",
+            description = "Catching overhead ledges in mid-air (lip 78-138% of player height above the feet, from about chin height to arm's reach) while holding jump, or for the whole of a jump you started while holding forward (see below). Turning this off also removes the per-frame ledge probe while airborne, and makes Shimmy and Wall Boost unreachable - both are entered only from a hang.",
+            default = true, renderer = "checkbox"
+        },
+        {
+            key = "grabOnTap",
+            name = "Grab Ledges Without Holding Jump",
+            description = "On: a jump you started keeps reaching for ledges (Ledge Hang, and Mantle in mid-air) for the whole flight while you hold forward, so a normal tap of jump catches a ledge you reach later in the jump. Off: only while jump is held, as before.",
+            default = true, renderer = "checkbox"
+        },
+        {
+            key = "stateWallJump",
+            name = "Wall Jump",
+            description = "In the air against a wall, with a ledge above that a hang cannot reach (within about your own height) and the camera looking up: press jump to kick off the wall and jump again, straight up, with a brief Acrobatics boost. A hard skill check. Then a Ledge Hang or Mantle can catch the higher ledge. Once per jump.",
             default = true, renderer = "checkbox"
         },
         {
@@ -192,6 +204,7 @@ local STATE_KEYS = {
     Roll      = "stateRoll",
     Ladder    = "stateLadder",
     Skydive   = "stateSkydive",
+    WallJump  = "stateWallJump",
 }
 
 local function stateEnabled(name)
@@ -211,6 +224,11 @@ return {
     modEnabled = function() return get("modEnabled", true) end,
     disableInInteriors = function() return get("disableInInteriors", false) end,
     debugMode = function() return get("debugMode", false) end,
+    grabOnTap = function()
+        local v = statesSection:get("grabOnTap")
+        if v == nil then return true end
+        return v
+    end,
 
     skillChecks = function() return challenge("skillChecks", true) end,
     skillDifficulty = function() return challenge("skillDifficulty", 1.0) end,

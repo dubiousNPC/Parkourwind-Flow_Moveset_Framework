@@ -18,6 +18,8 @@ local PROBE_BELOW = 0.32   -- floor 78%, so a lip is caught while rising to it
 local LIP_PROBE_RISE = 4.0
 
 local WALL_PROBE_DROP = 0.15   -- as a fraction of height, below the hands
+-- Heights the wall face is looked for at, top first (fractions of height).
+local WALL_PROBE_FRACS = { HANDS_FRAC - WALL_PROBE_DROP, 0.75, 0.55 }
 
 local SensorExt = {
     SIDE_REACH = 100,
@@ -135,15 +137,22 @@ function SensorExt.updateLedgeHang(dt, inputIntents, syncData)
     local forward = getForwardVector(rot)
     local right = getRightVector(rot)
 
-    local wallProbePos = pos + util.vector3(0, 0, SensorExt.wallProbeHeight())
-    local grabTarget = wallProbePos + (forward * SensorExt.GRAB_REACH)
-
-    local wallRes = nearby.castRay(wallProbePos, grabTarget, WORLD_RAY_OPTS)
+    -- The wall face, at the probe height first and then lower: a lip in the
+    -- lower part of the band sits BELOW the probe height, so that one ray
+    -- passed over the top and the lip was looked for at a fixed 92 units out.
+    -- On a wall 30 units away that is 60 units into the top: the hang snapped
+    -- to a point inside the wall, and a thin parapet was missed altogether.
+    local wallRes, wallProbePos
+    for i = 1, #WALL_PROBE_FRACS do
+        wallProbePos = pos + util.vector3(0, 0, Body.frac(WALL_PROBE_FRACS[i]))
+        wallRes = nearby.castRay(wallProbePos, wallProbePos + (forward * SensorExt.GRAB_REACH), WORLD_RAY_OPTS)
+        if wallRes.hit and math.abs(wallRes.hitNormal.z) < SensorExt.WALL_MAX_Z_NORMAL then break end
+    end
 
     local lipDist = SensorExt.GRAB_REACH * 0.8
     if wallRes.hit then
-        local distToWall = (wallRes.hitPos - wallProbePos):length()
-        lipDist = distToWall + SensorExt.LIP_CHECK_DEPTH
+        local flat = wallRes.hitPos - wallProbePos
+        lipDist = math.sqrt(flat.x * flat.x + flat.y * flat.y) + SensorExt.LIP_CHECK_DEPTH
     end
 
     local lipOriginZ = pos.z + SensorExt.grabMaxHeight() + SensorExt.LIP_PROBE_RISE

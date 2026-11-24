@@ -162,7 +162,51 @@ pre['openmw.vfs'] = function() return { fileExists = function() return false end
 pre['openmw.camera'] = function() return {
     getPosition = function() return player.position + v3(0, 0, 110) end,
     setExtraPitch = function() end, setExtraRoll = function() end,
+    -- the view direction at the screen centre: the player's yaw and M.pitch
+    viewportToWorldVector = function()
+        local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
+        return v3(fwd.x * math.cos(M.pitch), fwd.y * math.cos(M.pitch), math.sin(M.pitch))
+    end,
 } end
+-- Placed objects. A record whose model is FLOW's wall pad becomes a solid
+-- 60 x 60 x 10 box in the box world while it exists, like the engine's
+-- collision-only "Collision" node.
+M.objects = {}
+local recordModels = {}
+pre['openmw.world'] = function() return {
+    createRecord = function(draft)
+        local id = 'mock_record_' .. tostring(#recordModels + 1)
+        recordModels[#recordModels + 1] = draft.model
+        recordModels[id] = draft.model
+        return { id = id }
+    end,
+    createObject = function(recordId)
+        local obj = { recordId = recordId, valid = true }
+        function obj:isValid() return self.valid end
+        function obj:teleport(_, pos)
+            self.position = pos
+            if self.box then
+                for i, b in ipairs(M.boxes) do if b == self.box then table.remove(M.boxes, i) break end end
+            end
+            if recordModels[recordId] == 'meshes/flow/wall_pad.dae' then
+                M.box('pad', pos.x - 30, pos.y - 30, pos.z - 5, pos.x + 30, pos.y + 30, pos.z + 5)
+                self.box = M.boxes[#M.boxes]
+            end
+        end
+        function obj:remove()
+            self.valid = false
+            for i, b in ipairs(M.boxes) do if b == self.box then table.remove(M.boxes, i) break end end
+            M.objects[self] = nil
+        end
+        M.objects[obj] = true
+        return obj
+    end,
+} end
+function M.padCount()
+    local n = 0
+    for _, b in ipairs(M.boxes) do if b.id == 'pad' then n = n + 1 end end
+    return n
+end
 pre['openmw.ui'] = function() return {
     printToConsole = function(t) M.log[#M.log + 1] = t end,
     showMessage = function() end,
@@ -282,6 +326,7 @@ pre['openmw.types'] = function() return {
                 return function() return M.stats[k] or stat(40) end end }),
         },
     },
+    Activator = { createRecordDraft = function(t) return t end },
     NPC = { stats = { skills = setmetatable({}, { __index = function(_, k)
         return function() return M.stats[k] or stat(30) end end }) } },
 } end
@@ -375,6 +420,15 @@ function M.step(dt)
         if castRay(player.position + v3(0, 0, 60), nxt + v3(0, 0, 60)).hit then nxt = v3(player.position.x, player.position.y, z) end
         player.position = nxt
     elseif not M.movedThisFrame and not (M.effects.Levitate and M.effects.Levitate > 0) then
+        -- the engine's jump: a fresh press of controls.jump while standing.
+        -- Height rises with Acrobatics (roughly; enough to tell a boost).
+        local jumpNow = player.controls.jump and true or false
+        if jumpNow and not M.jumpWasDown and player.vz == 0 and grounded() then
+            local acro = M.stats.acrobatics and M.stats.acrobatics.modified or 30
+            player.vz = math.sqrt(2 * GRAVITY * (80 + acro))
+            M.engineJumps = (M.engineJumps or 0) + 1
+        end
+        M.jumpWasDown = jumpNow
         player.vz = player.vz - GRAVITY * dt
         local nz = player.position.z + player.vz * dt
         local floor = castRay(player.position + v3(0, 0, 1), v3(player.position.x, player.position.y, nz - 1))

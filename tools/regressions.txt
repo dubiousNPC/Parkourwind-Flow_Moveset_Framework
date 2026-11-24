@@ -190,8 +190,9 @@ needs: not-present EFFECT_TYPE.FortifySkill
 needs: not-present EFFECT_TYPE.FortifyAttribute
 
 file: scripts/Flow/states/ledge_hang.lua
-why: the ledge aim test uses the look DIRECTION (camera position to the camera's hit), not the hit's absolute Z. Comparing absolute Z to the lip rejected any shot that landed on the wall below it, which is most of them, and that is why LedgeHang appeared dead. Direction is also free of any pitch sign convention.
-needs: camera.getPosition()
+why: the ledge aim test uses the look DIRECTION, not the hit's absolute Z. Comparing absolute Z to the lip rejected any shot that landed on the wall below it, which is most of them, and that is why LedgeHang appeared dead. Since v0.87 the direction is the view vector itself (viewportToWorldVector at the screen centre) against a SLOPE: a fixed drop of 34 units below the lip was about level at arm's length and refused any downward look at a ledge a body length away. Sign-free, and needs no ray.
+needs: viewportToWorldVector
+needs: LEDGE_AIM_SLOPE
 
 file: scripts/Flow/global/flow_amf_backend.lua
 why: teleport reinserts the actor into the physics world and is the most expensive call in this file. Every move eases out, so its final frames are sub-unit and the teleport is wasted.
@@ -261,7 +262,7 @@ why: the lateral launch only fires away from the wall. wallNormal points out of 
 needs: rightVector():dot(wallNormal)
 
 file: scripts/Flow/global/flow_amf_backend.lua
-why: Brace holds position instead of spawning a platform. The first WallJump attempt teleport-lerped toward a spawned platform mesh and had to be removed; pinning the actor for the brace duration is the same support with nothing left in the world.
+why: Brace holds position. The first WallJump attempt teleport-lerped toward a spawned platform mesh and had to be removed. v0.87 does spawn a pad again, but it is placed AT the feet (nothing to lerp toward), the engine stands on it, and Brace holds the body still until the press.
 needs: Brace
 
 file: scripts/Flow/global/flow_amf_backend.lua
@@ -284,9 +285,9 @@ why: Stumble holds a movement override for the clip; since v0.84 that is its `ov
 needs: overrides = "movement"
 
 file: scripts/Flow/main.lua
-why: Dive is no longer a state and must not come back as one; WallJump is parked.
+why: Dive is no longer a state and must not come back as one. The parked v0.82 WallJump (states/optional/) stays unregistered; v0.87's states/wall_jump.lua replaces it.
 needs: not-present states/dive
-needs: not-present states/wall_jump
+needs: not-present states/optional/wall_jump
 
 file: scripts/Flow/playerAnim.lua
 why: Skydive's windup and loop are both skydive1, and playGroup skips a replay of the group already playing. Anim.replay(true) is what forces the key change through.
@@ -308,7 +309,55 @@ needs: skydive1: release
 file: scripts/Flow/states/airborne.lua
 why: the priority ladder is Vault, then Mantle, then LedgeHang, in that order, and the ledge rung is gated on the camera (LedgeHang's canEnter). WallJump used to sit under it and is parked in states/optional/; nothing may be added above LedgeHang without re-reading README's Action priority.
 needs: { "Vault", "Mantle", "LedgeHang" }
-needs: not-present WallJump
+
+file: scripts/Flow/states/airborne.lua
+why: WallJump (v0.87) is NOT a rung. It is tried after tryAny(RUNGS), on a Jump PRESS only, so every rung gets first refusal on the same frame; a ledge in reach is always hung or mantled, never wall-jumped past.
+needs: if reaching and not feetWet and StateManager.tryAny(RUNGS) then return end
+needs: setState("WallJump")
+
+file: scripts/Flow/states/airborne.lua
+why: Ledge Hang never caught in normal play: the ladder ran only while Jump was HELD, so a tap grabbed only a lip already in band at the press. A flight the player started (a press within JUMP_INTENT_WINDOW, or a wall jump) now reaches with forward held, for the whole flight. A walk off an edge does not.
+needs: JUMP_INTENT_WINDOW
+needs: grabIntent
+needs: function AirborneState.wantsSensors
+
+file: scripts/Flow/main.lua
+why: the sensors ran only on a held Jump, so the tap-grab ladder above had nothing to read. A state can now ask for them (wantsSensors).
+needs: state.wantsSensors
+
+file: scripts/Flow/core/input.lua
+why: Airborne tells a jump the player started from a walk off an edge by the time of the last press.
+needs: InputManager.lastJumpPress = core.getSimulationTime()
+
+file: scripts/Flow/core/optional/sensor_ext.lua
+why: the wall probe ran at hand height only, so it passed OVER a lip below the hands and the lip check used a fixed 92-unit depth. It now tries several heights and checks the lip just past the wall it hit.
+needs: WALL_PROBE_FRACS
+
+file: scripts/Flow/states/wall_jump.lua
+why: once per jump, re-armed by the next CONFIRMED landing. Re-arming on Airborne:enter allows an unlimited climb, because WallJump exits back into Airborne. And it needs a lip above a hang's reach: a featureless wall is refused, or repeated presses would climb it (the parked v0.82 lessons).
+needs: spentAtLanding == landings
+needs: no ledge above a hang's reach
+
+file: scripts/Flow/states/wall_jump.lua
+why: the controls are held from the press to lift-off only, about pwwalljump1's 0.333 s. BRACE_LIMIT is the ceiling; nothing else holds them. The press waits for the engine to report the feet on the pad (a teleported actor is never on the ground): a fixed 0.2 s brace measured 0.47 s to lift-off in the engine and ran past the ceiling.
+needs: BRACE_LIMIT = 0.45
+needs: syncData.isGrounded or settleTime >= PRESS_FALLBACK
+
+file: scripts/Flow/global/flow_amf_backend.lua
+why: the pad is placed under the actor's feet as the backend sees them, in the frame the Brace captures them. Placed from the player script's position, the brace held the body several units above it (the event lands a frame later, after the press's rise).
+needs: if data.under then
+
+file: scripts/Flow/states/wall_jump.lua
+why: the second jump is the ENGINE's own jump off a pad, not a scripted arc. The earlier Hop and Boost moves double-applied gravity or needed Levitate; a pad gives real physics and the player's own jump height.
+needs: FLOW_Pad_Spawn
+needs: not-present FLOW_Move_Hop
+needs: not-present FLOW_Move_Boost
+
+file: scripts/Flow/global/flow_amf_backend.lua
+why: a wall-jump pad left in the world is an invisible step in mid-air. Every pad dies after PAD_TTL whatever happens, and pads saved in a game are removed on load.
+needs: PAD_TTL
+needs: agePads(dt)
+needs: removeSavedPads
 
 file: scripts/Flow/states/ledge_hang.lua
 why: the ledge rung is gated on the camera.

@@ -27,6 +27,18 @@ local RUNGS = { "Vault", "Mantle", "LedgeHang" }
 
 local FORWARD_DEADZONE = 0.1
 
+-- Reaching for a ledge. The ladder used to run only while Jump was HELD, and
+-- a normal jump is a tap: by the time a running jump reached the wall the key
+-- was up, so LedgeHang (and a mid-air Mantle) never fired in ordinary play -
+-- only for lips already in reach on the frame of the press. Measured in
+-- OpenMW 0.52 on the flow_normal scenario: 0 hangs from a tap past a lip
+-- 1.6 x height. A jump the player STARTED (a press up to JUMP_INTENT_WINDOW
+-- before leaving the ground, any press in the air, or a wall jump) now keeps
+-- the ladder reaching for the whole flight while forward is held. Held Jump
+-- still works as before. The "Grab Ledges Without Holding Jump" setting turns
+-- the new reach off.
+local JUMP_INTENT_WINDOW = 0.4
+
 local ROLL_MIN_AIR_TIME = 0.75
 
 -- Skydive arms on its own after a sustained fall, with real air below.
@@ -56,6 +68,9 @@ local timeAirborne = 0
 local isActive = false
 local skydiveTried = false
 local rollHandoff = false   -- landing into Roll: the buff stays on, Roll removes it
+local grabIntent = false    -- this flight reaches for ledges with forward held (see above)
+local slippedFlight = false -- a botched wall jump: this flight reaches for nothing
+local boostPosePending = false   -- came from WallJump: show its rise (pwboostup)
 
 local DOWN_RAY_OPTS = {
     ignore = mwSelf,
@@ -106,8 +121,21 @@ function AirborneState.getRollDebug()
         InputManager.intents.moveVector.y, AirPose.debugString())
 end
 
-function AirborneState:enter()
+-- main.lua asks this before running the sensors: they run while Jump is held,
+-- and while this flight reaches with forward held.
+function AirborneState.wantsSensors(intents)
+    return isActive and grabIntent and intents.moveVector.y > FORWARD_DEADZONE
+end
+
+function AirborneState:enter(plan, prevName)
     LandingWatch.clear()   -- a new jump: the last landing's window is over
+    local fromWallJump = prevName == "WallJump"
+    local WallJump = StateManager.states and StateManager.states.WallJump
+    local slipped = fromWallJump and WallJump and WallJump.lastOk == false
+    slippedFlight = slipped and true or false
+    grabIntent = Settings.grabOnTap() and not slipped and (fromWallJump
+        or core.getSimulationTime() - InputManager.lastJumpPress <= JUMP_INTENT_WINDOW)
+    boostPosePending = fromWallJump
     peakZ = mwSelf.position.z
     isActive = true
     armed = false
@@ -135,9 +163,23 @@ function AirborneState:update(dt, syncData, inputData)
         RollState.setBuff(false)
     end
 
+    if inputData.jumpPressed and Settings.grabOnTap() and not slippedFlight then grabIntent = true end
+    if boostPosePending then
+        boostPosePending = false
+        if not syncData.isGrounded then AirPose.showBoost() end
+    end
+
     local wl = Surface.waterLevel()
     local feetWet = wl and mwSelf.position.z < wl - 10
-    if inputData.jump and not feetWet and StateManager.tryAny(RUNGS) then return end
+    local reaching = not slippedFlight
+        and (inputData.jump or (grabIntent and inputData.moveVector.y > FORWARD_DEADZONE))
+    if reaching and not feetWet and StateManager.tryAny(RUNGS) then return end
+    -- WallJump is the rung above them all, on a PRESS: everything that could
+    -- reach the top on its own has refused by now (see states/wall_jump.lua).
+    if inputData.jumpPressed and not feetWet and not syncData.isGrounded
+       and StateManager.setState("WallJump") then
+        return
+    end
 
     -- travel while AIRBORNE only: on the touchdown frame the engine reports no
     -- horizontal speed, and reading it then landed a backward fall forward

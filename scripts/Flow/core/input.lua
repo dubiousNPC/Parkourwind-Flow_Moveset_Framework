@@ -2,6 +2,7 @@
 -- Input intents, sampled once per frame.
 
 local input = require('openmw.input')
+local core = require('openmw.core')
 local util = require('openmw.util')
 local I = require('openmw.interfaces')
 
@@ -11,7 +12,10 @@ local InputManager = {
         jump = false,
         crouch = false,
         jumpPressed = false
-    }
+    },
+    -- Simulation time of the last jump PRESS (edge), or -inf. Airborne reads it
+    -- to tell a jump the player started from a step off a ledge.
+    lastJumpPress = -math.huge,
 }
 
 local wasJumpHeld = false
@@ -48,6 +52,9 @@ function InputManager.update()
     InputManager.intents.crouch = input.isActionPressed(input.ACTION.Sneak)
 
     InputManager.intents.jumpPressed = jumpHeld and not wasJumpHeld
+    if InputManager.intents.jumpPressed then
+        InputManager.lastJumpPress = core.getSimulationTime()
+    end
 
     wasJumpHeld = jumpHeld
 end

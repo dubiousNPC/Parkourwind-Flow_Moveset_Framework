@@ -1,6 +1,8 @@
 ---@omw-context global
 -- Movement backend. Global context: teleport only, no raycasts.
 local util = require('openmw.util')
+local world = require('openmw.world')
+local types = require('openmw.types')
 
 local ActiveMoves = {}
 
@@ -143,7 +145,81 @@ local function onSnapTo(data)
     })
 end
 
+-- ---------------------------------------------------------------------------
+-- WallJump's pad: an invisible, collision-only box placed under the feet for a
+-- moment so the engine sees the player standing and lets them jump again (the
+-- Air Jump mechanic). meshes/flow/wall_pad.dae is FLOW's own: a box under a
+-- node named "Collision", which OpenMW uses for collision and does not draw.
+-- One pad per actor; it is removed by the player script on lift-off, and by
+-- PAD_TTL here whatever happens. A save keeps placed objects, so the pads
+-- are saved and removed again on load.
+-- ---------------------------------------------------------------------------
+local PAD_MODEL = 'meshes/flow/wall_pad.dae'
+local PAD_TTL = 1.0
+local padRecordId = nil
+local pads = {}   -- actor id -> { obj, age }
+
+local function padRecord()
+    if not padRecordId then
+        local draft = types.Activator.createRecordDraft({ name = '', model = PAD_MODEL })
+        padRecordId = world.createRecord(draft).id
+    end
+    return padRecordId
+end
+
+local function removePad(id)
+    local p = pads[id]
+    pads[id] = nil
+    if p and p.obj:isValid() then p.obj:remove() end
+end
+
+-- data.under: the pad's top just under the actor's feet as they are NOW, in
+-- the same frame a Brace (sent before it) captures them, so the braced feet
+-- and the pad agree. Otherwise data.position is the pad's centre.
+local PAD_HALF = 5
+local function onPadSpawn(data)
+    local actor = data.actor
+    if not (actor and actor:isValid()) then return end
+    local pos = data.position
+    if data.under then pos = actor.position - util.vector3(0, 0, PAD_HALF + 0.5) end
+    if not pos then return end
+    removePad(actor.id)
+    local obj = world.createObject(padRecord(), 1)
+    obj:teleport(actor.cell, pos)
+    pads[actor.id] = { obj = obj, age = 0 }
+end
+
+local function onPadRemove(data)
+    if data and data.actor then removePad(data.actor.id) end
+end
+
+local function agePads(dt)
+    for id, p in pairs(pads) do
+        p.age = p.age + dt
+        if p.age >= PAD_TTL or not p.obj:isValid() then removePad(id) end
+    end
+end
+
+local function onSave()
+    local list = {}
+    for _, p in pairs(pads) do list[#list + 1] = p.obj end
+    return { pads = list, padRecordId = padRecordId }
+end
+
+local function removeSavedPads(list)
+    for _, obj in ipairs(list or {}) do
+        if obj:isValid() then obj:remove() end
+    end
+end
+
+local function onLoad(data)
+    pads = {}
+    padRecordId = data and data.padRecordId or nil
+    removeSavedPads(data and data.pads)
+end
+
 local function onUpdate(dt)
+    agePads(dt)
     for id, move in pairs(ActiveMoves) do
         local actor = move.actor
 
@@ -230,7 +306,9 @@ return {
     interfaceName = "FLOW_AMF_Global",
     interface = { version = 1 },
     engineHandlers = {
-        onUpdate = onUpdate
+        onUpdate = onUpdate,
+        onSave = onSave,
+        onLoad = onLoad,
     },
     eventHandlers = {
         FLOW_Mantle_Start = onMantleStart,
@@ -247,5 +325,7 @@ return {
         FLOW_Brace_Start = onBraceStart,
         FLOW_Glide_Start = onGlideStart,
         FLOW_Move_Cancel = onMoveCancel,
+        FLOW_Pad_Spawn = onPadSpawn,
+        FLOW_Pad_Remove = onPadRemove,
     }
 }

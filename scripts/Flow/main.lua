@@ -18,6 +18,7 @@ local AirborneState = require('scripts/Flow/states/airborne')
 local MantleState = require('scripts/Flow/states/mantle')
 local VaultState = require('scripts/Flow/states/vault')
 local LedgeHangState = require('scripts/Flow/states/ledge_hang')
+local WallJumpState = require('scripts/Flow/states/wall_jump')
 local RollState = require('scripts/Flow/states/roll')
 local LadderState = require('scripts/Flow/states/ladder')
 local ShimmyState = require('scripts/Flow/states/shimmy')
@@ -36,6 +37,7 @@ local REGISTERED_STATES = {
     LadderState,
     ShimmyState,
     WallBoostState,
+    WallJumpState,
     StumbleState,
     UnderwaterState,
 }
@@ -128,6 +130,7 @@ end
 
 local function onLoad(data)
     Owned.undo(data and data.owned)
+    WallJumpState.reset()
     yields, yieldCount, resumePending = {}, 0, false
 end
 
@@ -143,7 +146,8 @@ end
 -- the trait.
 local function runSensors(dt, state, intents, debugOn)
     local want = state and state.traits.sensors
-    local asked = want and (intents.jump or debugOn or Surface.climbPending())
+    local asked = want and (intents.jump or debugOn or Surface.climbPending()
+        or (state.wantsSensors and state.wantsSensors(intents)))
     if asked and want.forward then
         Sensor.update(dt, intents, EngineSync.data)
     else
@@ -163,6 +167,8 @@ local function onUpdate(dt)
         if Anim.verifyGroups then Anim.verifyGroups() end
         if StateManager.getActiveStateName() == "None" then return end
     end
+
+    WallJumpState.tick(dt)
 
     local active = Settings.modEnabled()
         and not (Settings.disableInInteriors() and self.cell and not self.cell.isExterior)
@@ -213,6 +219,10 @@ return {
         resume = resume,
         isYielded = isYielded,
         getState = function() return StateManager.getActiveStateName() end,
+        -- why the last WallJump press was refused ("" when it was not)
+        getWallJumpRefusal = function() return WallJumpState.lastRefusal end,
+        -- whether the last wall jump passed its skill check
+        getWallJumpOk = function() return WallJumpState.lastOk end,
         -- Water, for mods that care where a swimmer is. depth = feet below the
         -- surface (nil without water); surfacing = the brief WaterWalking
         -- window FLOW opens to climb out is running.

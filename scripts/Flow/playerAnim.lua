@@ -69,6 +69,17 @@ local GROUPS = {
         stopKey = "stop",
     },
 
+    -- Wall jump: the brace on the pad, then the rise as an Airborne pose. The
+    -- group is pwwalljump1 WITH the digit: a bare pwwalljump exists in no set.
+    WallJump = {
+        variants = { brace = "pwwalljump1", up = "pwboostup" },
+        speed = 1,
+        priority = PRIORITY_FLOW_MAJOR,
+        blendMask = animation.BLEND_MASK.All,
+        startKey = "start",
+        stopKey = "stop",
+    },
+
     Roll      = {
         group = "pwroll1", speed = 1,  -- one-shot landing roll
         priority = PRIORITY_FLOW_MAJOR,

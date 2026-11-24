@@ -27,6 +27,10 @@ local MOVES = {
     Mantle    = { difficulty = 18, fatigue = 8 },
     Shimmy    = { difficulty = 15, fatigue = 2 },
     WallBoost = { difficulty = 35, fatigue = 8 },
+    -- The hardest check in the set: a kick off a sheer wall into a second jump.
+    -- At the default threshold, with Agility 50: Acrobatics 47 on a full
+    -- fatigue bar ((30 + 0.55 x 47) x 1.25 = 70), Acrobatics 73 on half.
+    WallJump  = { difficulty = 70, fatigue = 12 },
 }
 
 local function fatigueRatio()

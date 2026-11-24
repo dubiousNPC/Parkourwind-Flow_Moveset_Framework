@@ -1,4 +1,34 @@
-# Flow - Community Moveset Framework v0.86
+# Flow - Community Moveset Framework v0.87
+
+## v0.87
+
+### Ledge Hang catches in normal play
+- **It no longer needs Jump held.** A jump the player started (a press within
+  0.4 s of leaving the ground, or a wall jump) reaches for ledges for its whole
+  flight while forward is held. A walk off an edge does not. Holding Jump works
+  as before. New setting: *Grab Ledges Without Holding Jump* (on).
+- **The camera gate is a slope**, refusing only a look more than about 24° down.
+  It was a fixed 34 units below the lip, about level at arm's length.
+- **The wall probe tries three heights** and checks the lip just past the wall
+  it hit, so a lip below the hands is seen.
+- The sensors can now be asked for by a state (`wantsSensors`), not only by a
+  held Jump.
+
+### WallJump, new
+- In the air against a wall, camera up, a lip above a hang's reach: press Jump
+  for a second, real jump off an invisible pad (the Air Jump mechanic, with
+  FLOW's own pad mesh `meshes/flow/wall_pad.dae`). `pwwalljump1` over the
+  kick, `pwboostup` over the rise, then LedgeHang or Mantle take the ledge.
+- Controls held 0.22-0.27 s in the engine (at most 0.45 s). A brief +60 Acrobatics for the
+  kick. Difficulty 70, the hardest check in the set; a botch slips and lands
+  as a Stumble. Once per jump.
+- Setting: *Wall Jump* in the States group. `I.Flow.getWallJumpRefusal()`.
+- The v0.82 WallJump stays parked in `states/optional/`.
+
+### Tools
+- `tools/sim/test_walljump.lua` (35 checks). The mock gained the engine's jump
+  off the ground, `openmw.world` objects (a pad is a solid box while it
+  exists) and `camera.viewportToWorldVector`.
 
 ## v0.86
 

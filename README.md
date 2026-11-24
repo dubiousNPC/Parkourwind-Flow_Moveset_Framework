@@ -51,11 +51,15 @@ reach of everything else.
 |---|---|---|
 | 1 | **Vault** | 18-58% of height, destination not blocked |
 | 2 | **Mantle** | to 95%, destination not blocked |
-| 3 | **LedgeHang** | hands can reach the lip (78-138% of height), lip above the catch floor, **and the camera looking at or above level** (jump held) |
+| 3 | **LedgeHang** | hands can reach the lip (78-138% of height), lip above the catch floor, **and the camera not looking more than about 24° down** |
+| 4 | **WallJump** (v0.87) | a Jump **press** against a wall, camera looking up, a lip above a hang's reach and within one more body height, once per jump |
 
-WallJump was rung 4 until v0.82 and is parked in `states/optional/`; see that
-folder's README for the exact rung it occupied and what has to come back with
-it.
+Rungs 1-3 are tried while Jump is held, **or** for the whole of a jump the
+player started (a press within 0.4 s of leaving the ground, or a wall jump) as
+long as forward is held: see *LedgeHang reach*. WallJump is not in that list.
+It is tried after it, on a press only, so a ledge any rung can take is always
+taken first. The v0.82 WallJump (a brace and a third press, with sideways
+boosts) stays parked in `states/optional/`; v0.87's is a new state.
 
 **The bands overlap on purpose.** The ladder resolves lowest-first, so an
 overlap costs nothing and a gap costs a refused move. The reach numbers were
@@ -68,14 +72,16 @@ Skydive is **not** on this ladder. It is a pose, not a state (see below), so
 everything above stays reachable while it runs.
 
 Airborne offers `{ "Vault", "Mantle", "LedgeHang" }` to `StateManager.tryAny`
-while jump is held; the first whose `canEnter` accepts wins, and if all refuse
-Airborne carries on with its own frame. From the ground Idle offers Vault then
+while it is reaching (above); the first whose `canEnter` accepts wins. Then, on
+a Jump press, it offers WallJump. If all refuse Airborne carries on with its
+own frame. From the ground Idle offers Vault then
 Mantle the same way. Each gate in the table above lives in that state's
 `canEnter`.
 
-The camera gate uses `I.SharedRay`, which is camera-aimed, and compares its hit
-height to the lip. That answers "pitched up towards the target" without
-depending on a pitch sign convention. No SharedRay means no gate.
+The camera gate reads the view direction at the screen centre
+(`camera.viewportToWorldVector`), which is free of any pitch sign convention
+and needs no ray. LedgeHang refuses only a look steeper than about 24° down
+(`LEDGE_AIM_SLOPE`); WallJump needs a look about 8° up or more.
 
 
 ## LedgeHang reach
@@ -90,11 +96,77 @@ The window is therefore anchored on the hands and deliberately wider than the
 band: `HANDS_FRAC` 110%, `PROBE_BELOW` 32% and `PROBE_ABOVE` 28% give a 77-unit
 span at a 128-unit actor, so a lip is caught while rising to it.
 
-The aim test compares the **look direction** - camera position to whatever the
-camera ray hit - rather than that hit's absolute height. The absolute form
-rejected any shot that landed on the wall below the lip, which is most of them.
-Direction also avoids depending on a pitch sign convention, which is not
-documented.
+The aim test compares the **look direction**, not the height of whatever the
+camera ray hit. The absolute form rejected any shot that landed on the wall
+below the lip, which is most of them.
+
+### Why it never caught in normal play (fixed in v0.87)
+
+- **It needed Jump held.** The sensors and the ladder ran only while Jump was
+  down. A normal tap is released about 0.1 s into the jump, so only a lip
+  already in the band at the press was caught. In the engine, a tap at a wall
+  hung lips of 130-170 units (actor 116) and nothing from 190 up.
+  Now a jump the player **started** reaches for its whole flight while forward
+  is held: a press within `JUMP_INTENT_WINDOW` (0.4 s) of leaving the ground,
+  or a wall jump. A walk off an edge does not reach, and holding Jump still
+  works as before. Setting: *Grab Ledges Without Holding Jump* (on).
+- **The camera gate was too strict at a distance.** It allowed the look to
+  drop only 34 units below the lip, which is about level at arm's length, so a
+  ledge looked down at from a step away was refused. It is now a slope:
+  refused only past about 24° down.
+- **The wall probe passed over low lips.** It ran at hand height only, so a
+  lip below the hands was never seen, and the lip test then used a fixed
+  92-unit depth. It now tries hand, chest and waist height and tests the lip
+  just past the wall it hit (`WALL_PROBE_FRACS` in `core/optional/sensor_ext.lua`).
+
+The band itself is unchanged: 78-138% of height, chin to arm's length above the
+head.
+
+## WallJump (v0.87)
+
+A transition, not a climb: it gets the player from a wall up to a ledge that a
+hang cannot reach, and the hang or the mantle does the rest.
+
+**When.** In the air, against a wall (at waist or chest height, within a hand
+of the body, facing into it), press Jump with the camera looking up. There must
+be a lip above a hang's reach (above 138% of height) and no more than one body
+height above that, with room on top and room above the head. A featureless
+wall is refused, or repeated presses would climb it. Once per jump: re-armed by
+the next confirmed landing.
+
+**How.** The mechanic is Air Jump's (Double Jump, Nexus 57563): an invisible
+pad is placed under the feet for a moment so the engine sees the player
+standing, and the engine's own jump fires off it. Real physics and collision,
+the player's own jump height; nothing moves the player along a scripted arc.
+FLOW's pad is its own mesh, `meshes/flow/wall_pad.dae`: a 60 x 60 x 10 box
+under a node named `Collision`, which OpenMW collides with and does not draw.
+Air Jump has no licence file, so none of its files are used.
+
+| time | what happens |
+|---|---|
+| 0 | the press: skill check, body held still, pad placed under the feet at that spot, `pwwalljump1` |
+| 0.10 s | hold released, so the feet settle on the pad |
+| about 0.15 s | the engine reports the feet down; Jump pressed for it (at 0.22 s at the latest) |
+| 0.22-0.27 s (measured) | lift-off: pad removed, controls back, `pwboostup` over the rise |
+| 0.45 s | the latest the controls are ever held (`BRACE_LIMIT`) |
+
+The press waits for the engine to see the feet on the pad: a teleported actor
+is never reported on the ground, so a fixed delay either pressed too early (no
+jump) or held the controls too long.
+
+A brief Acrobatics boost (+60) is applied for the kick and removed 0.3 s after
+lift-off, so the second jump is a bit higher than a normal one. The whole
+flight after a wall jump reaches for ledges with forward held.
+
+**The check is the hardest in the set**: difficulty 70, so a character with
+Agility 50 needs Acrobatics 47 on a full fatigue bar, 73 on half. A botched
+wall jump still jumps (a failed check never blocks a move), but without the
+boost and without reaching: the kick slips and lands as a Stumble.
+
+Every pad is removed at lift-off, and by the backend after 1 s whatever
+happens; pads in a save are removed on load. Setting: *Wall Jump* in the
+States group. `I.Flow.getWallJumpRefusal()` says why the last press was
+refused.
 
 ## Animation assets
 
@@ -213,7 +285,7 @@ pre-empts the landing roll, because the stumble *is* the failure.
 | Mantle | 18 | 8 |
 | Dive | 30 | 6 |
 | WallBoost | 35 | 8 |
-| WallJump | 45 | 10 |
+| WallJump | **70** | 12 |
 
 Costs scale with load: `fatigue x (1 + encumbrance/capacity)`, so a full pack
 doubles them, then by the **Fatigue Cost** setting. Mantle used to charge a

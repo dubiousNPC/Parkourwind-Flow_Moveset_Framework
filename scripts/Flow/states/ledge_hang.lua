@@ -4,7 +4,6 @@ local BaseState = require('scripts/Flow/states/base_state')
 local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
-local I = require('openmw.interfaces')
 local camera = require('openmw.camera')
 local nearby = require('openmw.nearby')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
@@ -17,7 +16,12 @@ local LedgeHangState = BaseState.new("LedgeHang", {
 local KICK_RAY_OPTS = { ignore = mwSelf }
 
 local LIP_SANITY_RANGE = 300
-local LEDGE_AIM_DROP = 34   -- how far below level still counts as looking up
+-- How far DOWN the camera may look and still count as looking at the ledge,
+-- as a slope (rise over run of the camera ray). It was 34 units of absolute
+-- drop to whatever the ray hit: at 300 units that is 6 degrees, so a slightly
+-- lowered third-person camera, or one that hit the floor beyond a low wall,
+-- refused the grab. 0.45 is about 24 degrees down; level or up always passes.
+local LEDGE_AIM_SLOPE = -0.45
 
 local HANG_OFFSET_Z = 125
 local WALL_OFFSET = 35
@@ -49,17 +53,17 @@ local function snapTo(pos, rot)
     core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = pos, rotation = rot })
 end
 
--- Camera aimed at or above the lip. SharedRay is camera-aimed, so no pitch sign.
+-- Camera not looking clearly down. Taken from the camera's own view vector
+-- (viewportToWorldVector at the screen centre): no pitch sign convention, and
+-- no dependency on what, or how far away, the camera ray happened to hit.
 local function lookingAtLedge()
-    local get = I.SharedRay and (I.SharedRay.getUnclipped or I.SharedRay.get)
-    if not get then return true end
-    local ray = get()
-    if not (ray and ray.hit and ray.hitPos) then return true end
-    -- Look DIRECTION, camera to what the camera hit: sign-free, and it does not
-    -- care how far away the hit is. Comparing the hit's absolute Z to the lip
-    -- rejected any shot that landed on the wall below it, which is most of them.
-    return (ray.hitPos.z - camera.getPosition().z) > -LEDGE_AIM_DROP
+    local v = camera.viewportToWorldVector and camera.viewportToWorldVector(util.vector2(0.5, 0.5))
+    if not v then return true end
+    local run = math.sqrt(v.x * v.x + v.y * v.y)
+    if run < 1e-3 then return v.z > 0 end
+    return (v.z / run) > LEDGE_AIM_SLOPE
 end
+LedgeHangState.lookingAtLedge = lookingAtLedge
 
 -- payload from Shimmy: { lip, normal, dir }. Otherwise a fresh grab from
 -- SensorExt, gated on reach and aim.

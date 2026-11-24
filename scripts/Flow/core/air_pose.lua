@@ -1,5 +1,5 @@
 ---@omw-context player
--- Cosmetic airborne poses: Skydive, and the botched-move fall.
+-- Cosmetic airborne poses: Skydive, the botched-move fall, and a wall jump's rise.
 --
 -- These are NOT states. Airborne stays active and keeps resolving the priority
 -- ladder, so a skydive can still be interrupted by a vault, a mantle or a
@@ -20,7 +20,7 @@ local SKYDIVE_ACROBATICS = 250
 local SKYDIVE_JUMP = 150
 local LATERAL_DEADZONE = 0.35
 
-local mode = nil          -- nil | "Skydive" | "Falling"
+local mode = nil          -- nil | "Skydive" | "Falling" | "Boost"
 local phase = nil
 local shown = nil         -- "<mode>/<variant>" actually handed to Anim
 local elapsed = 0
@@ -96,6 +96,15 @@ function AirPose.takeFallingTime()
     return t
 end
 
+-- The rise out of a wall jump: pwboostup once, over the climb the physics
+-- jump makes. A pose, so the ladder can still catch a ledge during it.
+local BOOST_POSE_TIME = 0.5   -- pwboostup is 0.5 s
+
+function AirPose.showBoost()
+    start("Boost")
+    pose("WallJump", "up", false)
+end
+
 function AirPose.showFalling()
     if mode == "Falling" then return end
     start("Falling")
@@ -145,7 +154,8 @@ function AirPose.update(dt, syncData, inputData)
     elapsed = elapsed + dt
 
     if mode == "Skydive" then updateSkydive(dt, inputData)
-    elseif mode == "Falling" then Anim.tickChain() end
+    elseif mode == "Falling" then Anim.tickChain()
+    elseif mode == "Boost" and elapsed >= BOOST_POSE_TIME then AirPose.clear() end
 end
 
 function AirPose.debugString()

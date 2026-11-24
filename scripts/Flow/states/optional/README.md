@@ -6,7 +6,7 @@ otherwise lost the moment a file stops being guarded by `tools/regressions.txt`.
 
 | file | status |
 |---|---|
-| `wall_jump.lua` | parked in v0.82 for revisiting |
+| `wall_jump.lua` | parked in v0.82; v0.87 has a new, different WallJump in `states/` (see below) |
 | `dive_pose.lua` | parked in v0.82; a stub, not working code |
 | `wall_run.lua` | never shipped; needs its own side-scan |
 
@@ -19,6 +19,11 @@ payload instead of a module-level setter.
 ---
 
 ## WallJump — parked in v0.82
+
+> **v0.87:** `states/wall_jump.lua` is a new WallJump, not this one brought
+> back. It is one press, an engine jump off a pad, straight up, and hands over
+> to LedgeHang or Mantle (main README, *WallJump*). What is still only here:
+> the third press and the sideways boosts (`pwboostbkl` / `pwboostbkr`).
 
 Jump into a wall, press jump again, brace, press jump a third time for a boost
 up or sideways. The implementation itself works; it is parked for a rethink of
