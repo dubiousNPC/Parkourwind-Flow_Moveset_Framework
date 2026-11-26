@@ -25,14 +25,18 @@ local kind = "stumble"
 local duration = DURATION.stumble
 local planned = false
 
--- payload { kind = "stumble" | "knockdown" | "fallen" }; anything else is a stumble.
+-- payload { kind = "stumble" | "knockdown" | "fallen", landing, source }; anything
+-- else is a stumble. `source`: the move whose check failed (fall_plan BOTCH).
 -- Airborne sets the fall context (impact, bearing) before handing over.
 function StumbleState:enter(payload)
     timeInState = 0
     kind = (payload and DURATION[payload.kind]) and payload.kind or "stumble"
+    -- the move that botched picks the stumble set (read before it is cleared);
+    -- a Vault or Mantle hands over with no payload, Airborne passes it on
+    local source = (payload and payload.source) or SkillCheck.botchSource()
     SkillCheck.clearBotch()
     -- every kind plays a planned sequence now; the variant group is the fallback
-    local planLength = Anim.planLanding(kind, payload and payload.landing)
+    local planLength = Anim.planLanding(kind, payload and payload.landing, source)
     planned = planLength ~= nil
     duration = planLength or DURATION[kind]
     Anim.setVariant(kind)

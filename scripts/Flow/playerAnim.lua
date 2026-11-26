@@ -151,7 +151,11 @@ end
 -- length in seconds, or nil (nothing to play: a plain landing, or none of the
 -- clips on this skeleton). landing = { outcome = "clean"|"close"|"fail"|"severe",
 -- highSkill = bool }; see core/fall_plan.lua for what each plays.
-function Anim.planLanding(kind, landing)
+-- `source` is the move whose check failed: its own stumble set (fall_plan's
+-- BOTCH), drawn at random like Vault's and Mantle's clips, never the same
+-- opening clip twice running.
+local lastLanding = nil
+function Anim.planLanding(kind, landing, source)
     refreshFallContext()
     landing = landing or { outcome = "fail" }
     -- a botch landing continues the direction of the air clip that showed
@@ -163,8 +167,12 @@ function Anim.planLanding(kind, landing)
         fallen = (kind == "fallen"),
         skydive = (kind == "knockdown"),
         dir = airDir,
+        source = (kind == "stumble") and source or nil,
+        rnd = math.random,
+        avoid = lastLanding,
     }, Anim.groupExists)
     if #groups == 0 then fallSeq = nil; return nil end
+    if #groups > 1 or groups[1] ~= FallPlan.RECOVER then lastLanding = groups[1] end
     local seq, total = {}, 0
     for i, g in ipairs(groups) do
         local dur = clipLength[g] or DEFAULT_CLIP_LENGTH

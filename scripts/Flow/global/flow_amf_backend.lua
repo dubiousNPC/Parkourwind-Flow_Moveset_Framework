@@ -86,11 +86,18 @@ end
 
 -- Holds the actor still. This is the wall-jump brace: a platform's worth of
 -- support without a platform, so nothing is spawned and nothing is left behind.
+-- data.position / data.rotation (optional, v0.88): hold the actor THERE, so
+-- the wall jump can stand the body off the wall it braces against. A place
+-- more than MAX_BRACE_SHIFT away is refused as stale.
+local MAX_BRACE_SHIFT = 64
 local function onBraceStart(data)
+    local pos = data.actor.position
+    if data.position and (data.position - pos):length() <= MAX_BRACE_SHIFT then pos = data.position end
     ActiveMoves[data.actor.id] = {
         type = "Brace",
         actor = data.actor,
-        pos = data.actor.position,
+        pos = pos,
+        rotation = data.rotation,
         duration = data.duration,
         elapsed = 0,
     }
@@ -260,6 +267,12 @@ local function onUpdate(dt)
             elseif move.type == "Brace" then
                 move.elapsed = move.elapsed + dt
                 nextPos = move.pos
+                if move.rotation then
+                    -- the first frame turns the actor to face the wall, once
+                    actor:teleport(actor.cell, nextPos, { onGround = false, rotation = move.rotation })
+                    move.rotation = nil
+                    nextPos = nil
+                end
                 if move.elapsed >= move.duration then ActiveMoves[id] = nil end
 
             elseif move.type == "Glide" then

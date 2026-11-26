@@ -169,7 +169,7 @@ pre['openmw.camera'] = function() return {
     end,
 } end
 -- Placed objects. A record whose model is FLOW's wall pad becomes a solid
--- 60 x 60 x 10 box in the box world while it exists, like the engine's
+-- 32 x 32 x 10 box in the box world while it exists, like the engine's
 -- collision-only "Collision" node.
 M.objects = {}
 local recordModels = {}
@@ -189,7 +189,7 @@ pre['openmw.world'] = function() return {
                 for i, b in ipairs(M.boxes) do if b == self.box then table.remove(M.boxes, i) break end end
             end
             if recordModels[recordId] == 'meshes/flow/wall_pad.dae' then
-                M.box('pad', pos.x - 30, pos.y - 30, pos.z - 5, pos.x + 30, pos.y + 30, pos.z + 5)
+                M.box("pad", pos.x - 16, pos.y - 16, pos.z - 5, pos.x + 16, pos.y + 16, pos.z + 5)
                 self.box = M.boxes[#M.boxes]
             end
         end
@@ -328,7 +328,11 @@ pre['openmw.types'] = function() return {
     },
     Activator = { createRecordDraft = function(t) return t end },
     NPC = { stats = { skills = setmetatable({}, { __index = function(_, k)
-        return function() return M.stats[k] or stat(30) end end }) } },
+        return function() return M.stats[k] or stat(30) end end }) },
+        -- a Dark Elf man: race weight 1.0 (Body.collisionHalfWidth)
+        objectIsInstance = function() return true end,
+        record = function() return { race = 'dark elf', isMale = true } end,
+        races = { records = { ['dark elf'] = { weight = { male = 1.0, female = 1.0 } } } } },
 } end
 pre['openmw.nearby'] = function() return {
     COLLISION_TYPE = { World = 1, Door = 2, Actor = 4, HeightMap = 8, Projectile = 16, Water = 32 },

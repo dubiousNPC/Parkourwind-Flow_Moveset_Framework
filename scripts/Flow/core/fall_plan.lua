@@ -46,6 +46,72 @@ Plan.ACRO = { right = "pwfall3a", left = "pwfall3b", straight = "pwfall3c",
               -- first one this skeleton defines wins
               back = { "pwfall3bk", "pwfall3bkup" } }
 
+-- ---------------------------------------------------------------------------
+-- STUMBLE SETS BY STATE (v0.88)
+-- ---------------------------------------------------------------------------
+-- A botched move lands in a pool of clips fixed for THAT move, drawn at random
+-- (no clip twice running), the way Vault and Mantle draw their animations.
+-- Until v0.88 every botch went by the travel bearing at touchdown, which
+-- after a vault, a mantle or a wall boost is nearly always "straight": the
+-- same clip (1c, or 3es at high skill) every time.
+--
+--   fail    the clips a failed check plays (then the getting up, 1up)
+--   severe  a severe failure
+--   high    a failure at the high skill tier (set 3's 3es, and the move's own)
+--
+-- The first clip of each list is what plays with no random draw (the sim's
+-- deterministic runs); a clip this skeleton lacks is skipped. Edit freely:
+-- any clip of the authored layout above can go in any list. A move with no
+-- entry here falls by the bearing, as before (falls, the engine's knockdown).
+Plan.BOTCH = {
+    -- carried forward over the obstacle
+    Vault     = { fail = { "pwfall1c", "pwfall1a", "pwfall1b" },
+                  severe = { "pwfall1ds" },
+                  high = { "pwfall3es", "pwfall1a", "pwfall1b" } },
+    -- loses the top: forward onto it, or back on the heels
+    Mantle    = { fail = { "pwfall1c", "pwfall1a", "pwfall1b", "pwfall2c" },
+                  severe = { "pwfall1ds", "pwfall2ds" },
+                  high = { "pwfall3es", "pwfall1c", "pwfall2c" } },
+    -- kicked back off the wall
+    WallBoost = { fail = { "pwfall2c", "pwfall2a", "pwfall2b" },
+                  severe = { "pwfall2ds" },
+                  high = { "pwfall3es", "pwfall2a", "pwfall2b" } },
+    -- the kick slips: mostly back off the wall
+    WallJump  = { fail = { "pwfall2c", "pwfall2a", "pwfall2b", "pwfall1c" },
+                  severe = { "pwfall2ds", "pwfall1ds" },
+                  high = { "pwfall3es", "pwfall2c" } },
+    -- loses the ledge: drops with the back to the open air
+    Shimmy    = { fail = { "pwfall2c", "pwfall2a", "pwfall2b" },
+                  severe = { "pwfall2ds" },
+                  high = { "pwfall3es", "pwfall2c" } },
+}
+
+-- Variety where the bearing does not decide: a straight fall draws from all
+-- three of its file's sides (a sideways fall keeps its side).
+Plan.STRAIGHT_POOL = {
+    fwd  = { "pwfall1c", "pwfall1a", "pwfall1b" },
+    back = { "pwfall2c", "pwfall2a", "pwfall2b" },
+    acro = { "pwfall3c", "pwfall3a", "pwfall3b" },
+    sky  = { "pwfall101c", "pwfall101a", "pwfall101b" },
+}
+
+-- One clip from a pool: the ones this skeleton has, less `avoid` (the clip
+-- that played last) when another is left; the first with no `rnd`.
+function Plan.draw(pool, has, rnd, avoid)
+    local ok = {}
+    for _, g in ipairs(pool) do
+        if not has or has(g) then ok[#ok + 1] = g end
+    end
+    if #ok == 0 then return nil end
+    if avoid and #ok > 1 then
+        for i, g in ipairs(ok) do
+            if g == avoid then table.remove(ok, i); break end
+        end
+    end
+    if not rnd then return ok[1] end
+    return ok[math.min(#ok, math.floor(rnd() * #ok) + 1)]
+end
+
 -- Travel bearing off the facing (0 ahead, +90 right, 180 back), or nil when
 -- there is no real horizontal travel (dropping straight down).
 Plan.SIDE_DEG = 30          -- within this of the fore-aft line: "straight"
@@ -122,10 +188,16 @@ end
 --   ctx.dir        "fwd"/"back" from the air clip that showed, overriding the bearing
 --   ctx.skydive    a released skydive's landing: set 101 (set 1 where the
 --                  skeleton lacks it); skill tier does not matter, set 3 never
+--   ctx.source     the move whose check failed ("Vault", ...): its Plan.BOTCH
+--                  pool, when it has one, instead of the bearing
+--   ctx.rnd        a random source (0 <= x < 1); nil draws each pool's first
+--   ctx.avoid      the clip the last landing opened with: not again, if
+--                  the pool has another
 --   has(group)     the skeleton defines it
 -- Returns {} for "no FLOW landing" (a plain landing; the caller goes on to Idle).
 function Plan.landing(outcome, ctx, has)
     ctx = ctx or {}
+    local rnd, avoid = ctx.rnd, ctx.avoid
     local dir, side = Plan.direction(ctx.bearing)
     -- after the air pose, keep its direction: a body shown tumbling backward
     -- does not land forward because the last airborne frame drifted
@@ -146,6 +218,9 @@ function Plan.landing(outcome, ctx, has)
             return seq
         end
         local g = (outcome == "severe") and Plan.SKY.severe or Plan.SKY[side]
+        if outcome ~= "severe" and side == "straight" then
+            g = Plan.draw(Plan.STRAIGHT_POOL.sky, has, rnd, avoid) or g
+        end
         if add(g) or add(Plan.SKY.straight) then
             if not add(Plan.SKY.recover) then recover() end -- 101up starts face down, as 101a-ds end
             return seq
@@ -163,6 +238,9 @@ function Plan.landing(outcome, ctx, has)
             if not add(Plan.ACRO.display) then add(Plan.ACRO[side]) end
         else
             local tumble = (dir == "back") and Plan.ACRO.back or Plan.ACRO[side]
+            if dir ~= "back" and side == "straight" then
+                tumble = Plan.draw(Plan.STRAIGHT_POOL.acro, has, rnd, avoid) or tumble
+            end
             if not add(tumble) then add(Plan.ACRO.straight) end
         end
         return seq                                          -- 3a-c/3df end on the feet
@@ -170,11 +248,34 @@ function Plan.landing(outcome, ctx, has)
 
     -- fail / severe
     if ctx.fallen then recover(); return seq end
+    local botch = ctx.source and Plan.BOTCH[ctx.source]
+    if botch then
+        -- the move's own set; after an air clip showed, keep to its direction
+        -- where the set allows (a body seen tumbling back does not land forward)
+        local pool = (ctx.highSkill and botch.high) or (outcome == "severe" and botch.severe) or botch.fail
+        if ctx.dir then
+            local same = {}
+            for _, g in ipairs(pool) do
+                if Plan.dirOf(g) == ctx.dir then same[#same + 1] = g end
+            end
+            if #same > 0 then pool = same end
+        end
+        local g = Plan.draw(pool, has, rnd, avoid)
+        if g then
+            add(g)
+            recover()
+            return seq
+        end
+        -- nothing of the move's set on this skeleton: by the bearing
+    end
     if ctx.highSkill then
         add(Plan.ACRO.failed)
     else
         local set = Plan.FALL[dir]
         local g = (outcome == "severe") and set.severe or set[side]
+        if outcome ~= "severe" and side == "straight" then
+            g = Plan.draw(Plan.STRAIGHT_POOL[dir], has, rnd, avoid) or g
+        end
         if not add(g) then add(set.straight) end
     end
     recover()

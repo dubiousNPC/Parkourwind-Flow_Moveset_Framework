@@ -31,7 +31,7 @@ how it fits the moveset, not because it was broken.
 
 **To bring it back:**
 
-1. **main.lua** — `require('scripts/Flow/states/optional/wall_jump')` and add it
+1. **main.lua** — `require('scripts/Flow/states/experimental/wall_jump')` and add it
    to `REGISTERED_STATES`. Its movement override and Levitate become traits
    (`overrides = "movement", suspend = true, anim = "oneshot"`).
 
@@ -92,7 +92,7 @@ call, not a functionality one.
 
 **To bring it back:**
 
-1. **main.lua** — `require('scripts/Flow/states/optional/wall_run')`, add it to
+1. **main.lua** — `require('scripts/Flow/states/experimental/wall_run')`, add it to
    `REGISTERED_STATES`, and add a `wallRun` sensor to `runSensors` that calls
    `SensorExt.updateWallRun(dt, intents, EngineSync.data)` when the active
    state's `sensors` trait asks for it.

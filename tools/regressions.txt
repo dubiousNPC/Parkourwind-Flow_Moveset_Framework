@@ -152,7 +152,7 @@ why: a landing counts only after the feet have been down for GROUND_CONFIRM. A s
 needs: GROUND_CONFIRM
 needs: landings
 
-file: scripts/Flow/states/optional/wall_jump.lua
+file: scripts/Flow/states/experimental/wall_jump.lua
 why: Levitate is held for the duration of the hop. The hop drives Z absolutely while engine gravity keeps accumulating, so without it the actor drops at full accumulated speed the instant the hop ends - the "sudden teleport" feel.
 needs: LEVITATE_MAG
 needs: BRACE_DURATION
@@ -252,12 +252,12 @@ file: scripts/Flow/states/ledge_hang.lua
 why: LedgeHang is exempt from skill checks and must not reference them at all. Charging it on entry billed one hang several times a second, because Shimmy hands back here after every 30-unit step.
 needs: not-present SkillCheck
 
-file: scripts/Flow/states/optional/wall_jump.lua
+file: scripts/Flow/states/experimental/wall_jump.lua
 why: the brace IS the input window. pwwalljump1 is 0.333s and the second jump press has to land inside it; a brace longer than its clip leaves the player hanging in a finished pose, and a shorter one makes the window unhittable.
 needs: BRACE_DURATION = 0.333
 needs: jumpPressed
 
-file: scripts/Flow/states/optional/wall_jump.lua
+file: scripts/Flow/states/experimental/wall_jump.lua
 why: the lateral launch only fires away from the wall. wallNormal points out of the wall, so the sign of right:dot(normal) says which side it is on; without that test a sideways boost drove the player into the wall they were pushing off.
 needs: rightVector():dot(wallNormal)
 
@@ -285,9 +285,9 @@ why: Stumble holds a movement override for the clip; since v0.84 that is its `ov
 needs: overrides = "movement"
 
 file: scripts/Flow/main.lua
-why: Dive is no longer a state and must not come back as one. The parked v0.82 WallJump (states/optional/) stays unregistered; v0.87's states/wall_jump.lua replaces it.
+why: Dive is no longer a state and must not come back as one. The parked v0.82 WallJump (states/experimental/) stays unregistered; v0.87's states/wall_jump.lua replaces it.
 needs: not-present states/dive
-needs: not-present states/optional/wall_jump
+needs: not-present states/experimental/wall_jump
 
 file: scripts/Flow/playerAnim.lua
 why: Skydive's windup and loop are both skydive1, and playGroup skips a replay of the group already playing. Anim.replay(true) is what forces the key change through.
@@ -307,7 +307,7 @@ why: the skydive windup is read from the clip's own `skydive: release` key, so m
 needs: skydive1: release
 
 file: scripts/Flow/states/airborne.lua
-why: the priority ladder is Vault, then Mantle, then LedgeHang, in that order, and the ledge rung is gated on the camera (LedgeHang's canEnter). WallJump used to sit under it and is parked in states/optional/; nothing may be added above LedgeHang without re-reading README's Action priority.
+why: the priority ladder is Vault, then Mantle, then LedgeHang, in that order, and the ledge rung is gated on the camera (LedgeHang's canEnter). WallJump used to sit under it and is parked in states/experimental/; nothing may be added above LedgeHang without re-reading README's Action priority.
 needs: { "Vault", "Mantle", "LedgeHang" }
 
 file: scripts/Flow/states/airborne.lua
@@ -364,13 +364,13 @@ why: the ledge rung is gated on the camera.
 needs: lookingAtLedge()
 
 file: scripts/Flow/core/air_pose.lua
-why: Dive is parked. Bringing startDive() back here without the rest of states/optional/dive_pose.lua gives a pose with no arming and no Speed bonus.
+why: Dive is parked. Bringing startDive() back here without the rest of states/experimental/dive_pose.lua gives a pose with no arming and no Speed bonus.
 needs: not-present startDive
 
 file: scripts/Flow/states/stumble.lua
 why: two presentations, one state. "knockdown" is the skydive landing and plays at Scripted priority over whatever the engine is doing; "stumble" is the botched manoeuvre. There is NO Lua setter for an engine knockdown - canMove() only reads one - so the controls are held for the clip instead.
 needs: DURATION = { stumble = 1.00, knockdown = 1.50, fallen = 1.50, falldown = 1.50 }
-needs: Anim.planLanding(kind, payload and payload.landing)
+needs: Anim.planLanding(kind, payload and payload.landing, source)
 needs: types.Actor.canMove
 
 file: scripts/Flow/playerAnim.lua
@@ -516,7 +516,7 @@ file: scripts/Flow/playerAnim.lua
 why: without 'use additional anim sources' every move runs with no clip and nothing said why; one hint names the setting.
 needs: use additional anim sources = true
 
-file: scripts/Flow/states/optional/wall_run.lua
+file: scripts/Flow/states/experimental/wall_run.lua
 why: teleport is global-only in OpenMW (lua_api: "Can be called only from a global script"); WallRun called mwSelf:teleport from the player and would have raised every frame of a run. It snaps through FLOW_SnapTo like the other states. Found by api_sweep against Cod3x 0.4.
 needs: not-present mwSelf:teleport
 needs: core.sendGlobalEvent('FLOW_SnapTo'
@@ -644,3 +644,34 @@ needs: if otherReason() then return nil end
 file: scripts/Flow/states/stumble.lua
 why: a planned landing shorter than the engine's knockdown (101df 1.67 s vs 2.6 s) handed back while the engine still held the player down, and the vanilla knockdown showed for about a second. Stumble now holds its last pose until canMove() returns, within a cap.
 needs: if not planned or types.Actor.canMove(mwSelf) or timeInState >= duration + ENGINE_HOLD_MAX then
+
+file: scripts/Flow/core/fall_plan.lua
+why: v0.88. A botched move's Stumble draws from that move's own fixed set (Plan.BOTCH), at random and never the same opening clip twice running. Before, every botch went by the travel bearing, which after a vault or mantle is nearly always "straight": pwfall1c every time (measured 6/6 in OpenMW 0.52).
+needs: Plan.BOTCH = {
+needs: function Plan.draw(pool, has, rnd, avoid)
+needs: local botch = ctx.source and Plan.BOTCH[ctx.source]
+
+file: scripts/Flow/core/skill_check.lua
+why: v0.88. The botch remembers which move botched; Stumble reads it before clearing it.
+needs: SkillCheck.botch(moveName)
+needs: function SkillCheck.botchSource()
+
+file: scripts/Flow/states/stumble.lua
+why: v0.88. The source is read BEFORE clearBotch, or every Stumble plays the bearing set again.
+needs: local source = (payload and payload.source) or SkillCheck.botchSource()
+
+file: scripts/Flow/playerAnim.lua
+why: v0.88. The draw is random in play (the sim leaves rnd out and gets each set's first clip) and avoids the last opening clip.
+needs: rnd = math.random,
+needs: avoid = lastLanding,
+
+file: scripts/Flow/states/wall_jump.lua
+why: v0.88. The brace holds the body with its COLLISION box STANDOFF off the wall (the drawn bbox is ~20 wide, the collision box ~29 deep), forward input zeroed, and the pad under the held spot rather than where the body was when the event went out (a falling body passed the old pad's top before it appeared: measured 6-8 units inside it in OpenMW 0.52).
+needs: local function braceSpot(normal)
+needs: mwSelf.controls.movement = 0
+needs: position = spot - util.vector3(0, 0, PAD_HALF + PAD_DROP)
+needs: Body.collisionHalfWidth() + CONTACT_MARGIN
+
+file: meshes/flow/wall_pad.dae
+why: v0.88. The pad is smaller than the body's footprint, so it never reaches into the wall or the geometry around the feet.
+needs: -16 -16 -5 16 -16 -5

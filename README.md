@@ -59,7 +59,7 @@ player started (a press within 0.4 s of leaving the ground, or a wall jump) as
 long as forward is held: see *LedgeHang reach*. WallJump is not in that list.
 It is tried after it, on a press only, so a ledge any rung can take is always
 taken first. The v0.82 WallJump (a brace and a third press, with sideways
-boosts) stays parked in `states/optional/`; v0.87's is a new state.
+boosts) stays parked in `states/experimental/`; v0.87's is a new state.
 
 **The bands overlap on purpose.** The ladder resolves lowest-first, so an
 overlap costs nothing and a gap costs a refused move. The reach numbers were
@@ -138,9 +138,37 @@ the next confirmed landing.
 pad is placed under the feet for a moment so the engine sees the player
 standing, and the engine's own jump fires off it. Real physics and collision,
 the player's own jump height; nothing moves the player along a scripted arc.
-FLOW's pad is its own mesh, `meshes/flow/wall_pad.dae`: a 60 x 60 x 10 box
+FLOW's pad is its own mesh, `meshes/flow/wall_pad.dae`: a 32 x 32 x 10 box
 under a node named `Collision`, which OpenMW collides with and does not draw.
 Air Jump has no licence file, so none of its files are used.
+
+**Off the wall, not through it (v0.88).** The brace puts the hands on the
+wall: in `pwwalljump1` they reach 28 units ahead of the body's centre in third
+person and 39 in first person, and the first-person head moves 16 units
+forward with them (measured from the `.kf` files over the real skeleton). The
+body's collision box is about 29 units deep each way. So the press:
+
+- holds the body with its **collision box 11 units off the wall**, moved
+  straight out along the wall's normal, never further back than the room
+  behind allows (rays at four heights). The facing is not changed: turning the
+  body would turn a first-person view with it;
+- **zeroes forward and side movement** for the whole state. The override kept
+  whatever was held, so W walked the body into the wall while it stood on the
+  pad;
+- places the pad under that **held spot**, its top half a unit below the feet.
+  Until v0.88 it went under wherever the body was when the event was sent; a
+  body still falling passed the pad's top before it appeared and stood 6-8
+  units inside it, and the engine pushed it out, sideways where the wall
+  allowed (measured in OpenMW 0.52);
+- uses a pad **smaller than the body's footprint** (it was 60 x 60), so it is
+  always wholly under the feet: it never reaches into the wall or into the
+  geometry around them, and the third-person camera cannot catch on it.
+
+The wall contact is measured from the collision box too
+(`Body.collisionHalfWidth`: the skeleton's Bounding Box, 29.3, scaled by the
+race's weight). `getBoundingBox()` is the drawn model's box, about 20 x 7 for a
+standing player: a body touching a wall at an angle touches it with a corner
+of its box and was refused as "no wall at the body".
 
 | time | what happens |
 |---|---|
@@ -345,6 +373,36 @@ own.
 outstanding and the player is still in the air.
 
 ## The landing you did not choose
+
+### Stumble sets by state (v0.88)
+
+A botched move lands in a set of clips fixed for **that move**, drawn at random
+the way Vault and Mantle draw theirs, never the same opening clip twice
+running. The sets are one table, `Plan.BOTCH` in `core/fall_plan.lua`:
+
+| move | fail | severe | high skill |
+|---|---|---|---|
+| Vault | 1c, 1a, 1b (forward over the obstacle) | 1ds | 3es, 1a, 1b |
+| Mantle | 1c, 1a, 1b, 2c (onto the top, or back on the heels) | 1ds, 2ds | 3es, 1c, 2c |
+| WallBoost | 2c, 2a, 2b (kicked back off the wall) | 2ds | 3es, 2a, 2b |
+| WallJump | 2c, 2a, 2b, 1c (the kick slips) | 2ds, 1ds | 3es, 2c |
+| Shimmy | 2c, 2a, 2b (loses the ledge) | 2ds | 3es, 2c |
+
+Every one is followed by `pwfall1up`. Edit the lists freely; a clip the
+skeleton lacks is skipped, and a move with no set, or none of its set on this
+skeleton, falls by the bearing as before. Falls with no move behind them (a
+drop, the engine's knockdown, a skydive) still go by the travel bearing, and a
+straight one now draws from all three sides of its file instead of always the
+`c` clip.
+
+Until v0.88 every botch went by the travel bearing at touchdown, which after a
+vault, a mantle or a wall boost is nearly always "straight": six botched
+mantles in a row played `pwfall1c` six times (OpenMW 0.52). With the sets:
+1b, 1c, 1b, 2c, 1c, 1b; and for six vaults 1c, 1a, 1c, 1b, 1c, 1b.
+
+The move is recorded by `SkillCheck.botch(move)`; Stumble reads it
+(`SkillCheck.botchSource()`) before clearing the botch, and Airborne passes it
+on for a botch that lands later (WallJump, Shimmy).
 
 `states/stumble.lua` is one state with two presentations:
 

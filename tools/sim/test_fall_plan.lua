@@ -121,5 +121,45 @@ check("heavy back: 2ds", Plan.airClip(180, true, all) == "pwfall2ds")
 check("re-draw after 1a: a sibling from the same file", Plan.airClip(60, false, all, "pwfall1a") == "pwfall1c")
 check("re-draw never leaves the file", Plan.airClip(180, false, all, "pwfall2c"):sub(1, 7) == "pwfall2")
 
+print("[7] stumble sets by state (v0.88)")
+-- a deterministic "random" source cycling through 0, 1/3, 2/3
+local function cycler() local i = -1; return function() i = (i + 1) % 3; return i / 3 + 0.01 end end
+local function opener(o, ctx) return Plan.landing(o, ctx, real)[1] end
+for name, set in pairs(Plan.BOTCH) do
+    local seen, n = {}, 0
+    local rnd, last = cycler(), nil
+    for _ = 1, 12 do
+        local g = opener("fail", { source = name, bearing = 0, rnd = rnd, avoid = last })
+        if not seen[g] then seen[g] = true; n = n + 1 end
+        check(name .. ": never the same clip twice running", g ~= last, tostring(g))
+        last = g
+        local ok = false
+        for _, x in ipairs(set.fail) do if x == g then ok = true end end
+        check(name .. ": from its own fail set", ok, tostring(g))
+    end
+    check(name .. ": several clips over a dozen botches (" .. n .. ")", n >= math.min(3, #set.fail), n)
+    local sev = opener("severe", { source = name, rnd = math.random })
+    local okS = false
+    for _, x in ipairs(set.severe) do if x == sev then okS = true end end
+    check(name .. ": severe from its severe set", okS, tostring(sev))
+    local hi = opener("fail", { source = name, highSkill = true, rnd = math.random })
+    local okH = false
+    for _, x in ipairs(set.high) do if x == hi then okH = true end end
+    check(name .. ": high skill from its high set", okH, tostring(hi))
+    check(name .. ": then 1up", Plan.landing("fail", { source = name, rnd = math.random }, real)[2] == "pwfall1up")
+end
+check("no draw: each set's first clip (deterministic runs)", opener("fail", { source = "Vault" }) == Plan.BOTCH.Vault.fail[1])
+check("a wall boost botch falls back, whatever the bearing", opener("fail", { source = "WallBoost", bearing = 0 }):sub(1, 7) == "pwfall2")
+check("after a backward air clip, a Mantle botch keeps to its back clip",
+    opener("fail", { source = "Mantle", dir = "back", rnd = math.random }) == "pwfall2c")
+check("an unknown move falls by the bearing", opener("fail", { source = "Nope", bearing = 60 }) == "pwfall1a")
+check("no source: a straight fall still draws from its file",
+    (function() local s2 = {}
+        for _ = 1, 30 do s2[opener("fail", { bearing = 0, rnd = math.random })] = true end
+        return s2.pwfall1a and s2.pwfall1b and s2.pwfall1c end)())
+check("no source, sideways: keeps its side", opener("fail", { bearing = 60, rnd = math.random }) == "pwfall1a")
+check("a move's set the skeleton lacks: by the bearing",
+    Plan.landing("fail", { source = "WallBoost", bearing = 0 }, function(g) return not g:find("pwfall2") end)[1] == "pwfall1c")
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 if fail > 0 then os.exit(1) end

@@ -254,6 +254,7 @@ function AirborneState:update(dt, syncData, inputData)
     if SkillCheck.botched() then
         armed = false
         RollState.setBuff(false)
+        local source = SkillCheck.botchSource()
         -- a botch IS the failure; the check only says how bad it is
         local margin, high, chance, diff = SkillCheck.fallCheck(impact, FallPlan.roll())
         local landing = { outcome = FallPlan.outcome(math.min(margin, -1)), highSkill = high }
@@ -261,7 +262,7 @@ function AirborneState:update(dt, syncData, inputData)
         AirborneState.lastLanding = string.format("botch/%s %s%s m%+.0f (c%.0f d%.0f) v%.0f", kind,
             landing.outcome, high and " HIGH" or "", margin, chance or 0, diff or 0, impact)
         if Settings.debugMode() then print("[FLOW] landing " .. AirborneState.lastLanding) end
-        return "Stumble", { kind = kind, landing = landing }
+        return "Stumble", { kind = kind, landing = landing, source = source }
     end
 
     -- an ordinary landing: the engine may still knock the player down for the

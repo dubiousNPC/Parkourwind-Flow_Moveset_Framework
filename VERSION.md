@@ -1,4 +1,32 @@
-# Flow - Community Moveset Framework v0.87
+# Flow - Community Moveset Framework v0.88
+
+## v0.88
+
+### Stumbles vary, by the move that botched
+- A botched Vault, Mantle, WallBoost, WallJump or Shimmy plays from that
+  move's own fixed set of fall clips (`Plan.BOTCH` in `core/fall_plan.lua`),
+  drawn at random like Vault's and Mantle's clips, never the same opening clip
+  twice running. Every botch used to land as `pwfall1c` (the "straight" fall):
+  six botched mantles in a row, six times 1c.
+- Falls with no move behind them keep the bearing rule; a straight one draws
+  from its file's three sides.
+
+### Wall jump: off the wall, not through it
+- The brace holds the body's collision box 11 units off the wall (as far as
+  the room behind allows), so the brace clip's hands meet the face; forward
+  and side movement are zeroed for the state.
+- The pad goes under the held spot (it could appear inside a falling body,
+  which the engine then pushed out sideways) and is 32 x 32 (was 60 x 60),
+  wholly under the feet.
+- Wall contact is measured from the collision box (`Body.collisionHalfWidth`),
+  not the drawn one: a body touching a wall at an angle now counts.
+- The backend's Brace takes an optional position (and rotation).
+
+### Tools
+- `test_walljump.lua` 41 checks (stand-off, the room behind, the pad, W
+  zeroed); `test_fall_plan.lua` 215 (the sets by state). `regressions.txt`:
+  the v0.82-era `states/optional/` paths follow the rename to
+  `states/experimental/`, and v0.88's fixes are guarded.
 
 ## v0.87
 
@@ -23,7 +51,7 @@
   kick. Difficulty 70, the hardest check in the set; a botch slips and lands
   as a Stumble. Once per jump.
 - Setting: *Wall Jump* in the States group. `I.Flow.getWallJumpRefusal()`.
-- The v0.82 WallJump stays parked in `states/optional/`.
+- The v0.82 WallJump stays parked in `states/experimental/`.
 
 ### Tools
 - `tools/sim/test_walljump.lua` (35 checks). The mock gained the engine's jump

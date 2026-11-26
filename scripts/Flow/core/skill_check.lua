@@ -87,11 +87,19 @@ function SkillCheck.evaluate(moveName)
 end
 
 local botched = false
+local botchedBy = nil
 
 -- Set by a state that failed its check; read by Airborne, which shows the
--- falling pose and lands the player in a Stumble.
-function SkillCheck.botch()
+-- falling pose and lands the player in a Stumble. `source` is the move's name:
+-- the Stumble that follows plays that move's set (core/fall_plan.lua BOTCH).
+function SkillCheck.botch(source)
     botched = true
+    botchedBy = source
+end
+
+-- The move that botched, until the botch is cleared.
+function SkillCheck.botchSource()
+    return botched and botchedBy or nil
 end
 
 function SkillCheck.botched()
@@ -100,13 +108,14 @@ end
 
 function SkillCheck.clearBotch()
     botched = false
+    botchedBy = nil
 end
 
 -- One call for a state's entry: charge, check, and flag the botch.
 function SkillCheck.attempt(moveName)
     SkillCheck.spend(moveName)
     if SkillCheck.evaluate(moveName) == "ok" then return true end
-    SkillCheck.botch()
+    SkillCheck.botch(moveName)
     return false
 end
 

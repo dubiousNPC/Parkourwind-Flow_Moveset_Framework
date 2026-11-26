@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FLOW wall jump pad: a 60 x 60 x 10 unit box under a node named "Collision".
+<!-- FLOW wall jump pad: a 32 x 32 x 10 unit box under a node named "Collision".
+     Smaller than the body's own collision box (about 58 x 57), so it is always
+     wholly under the feet: it never reaches into the wall being jumped from or
+     into the geometry around it, and the third-person camera never catches on
+     it (v0.88; it was 60 x 60).
      OpenMW uses a "Collision" node of a non-NIF model as the collision shape
      and does not draw it, so the pad is solid and invisible. Written by hand
      for FLOW; the technique is Air Jump's (Double Jump, Nexus 57563). -->
@@ -12,7 +16,7 @@
     <geometry id="pad-mesh" name="pad">
       <mesh>
         <source id="pad-positions">
-          <float_array id="pad-positions-array" count="24">-30 -30 -5 30 -30 -5 -30 30 -5 30 30 -5 -30 -30 5 30 -30 5 -30 30 5 30 30 5</float_array>
+          <float_array id="pad-positions-array" count="24">-16 -16 -5 16 -16 -5 -16 16 -5 16 16 -5 -16 -16 5 16 -16 5 -16 16 5 16 16 5</float_array>
           <technique_common>
             <accessor source="#pad-positions-array" count="8" stride="3">
               <param name="X" type="float"/>

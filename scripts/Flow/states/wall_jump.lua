@@ -18,6 +18,20 @@
 --
 -- Controls are held only from the press to lift-off, about the brace's
 -- length: BRACE_LIMIT is the most the state will ever hold them.
+--
+-- STANDING OFF THE WALL (v0.88). The brace puts the hands on the wall: in
+-- pwwalljump1 they reach 28 units ahead of the body's centre in third person
+-- and 39 in first person (measured from the .kf over the real skeleton), and
+-- the first-person head moves 16 units forward with them. The body's own
+-- collision box is about 29 units deep each way. So the brace holds the body
+-- with its box STANDOFF units off the wall, as far as the space behind
+-- allows: the hands meet the face instead of going through
+-- it. Forward and side movement are zeroed for the whole state (the override
+-- kept whatever was held, so W walked the body into the wall while it stood
+-- on the pad). The pad is placed under that held spot, PAD_DROP below the
+-- feet, never under where the body happened to be when the event was
+-- sent: a falling body passed the old pad's top before it appeared and was
+-- pushed out of it, sideways where the wall allowed.
 local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
@@ -36,9 +50,16 @@ local WallJumpState = BaseState.new("WallJump", {
     overrides = "movement", teleports = true, anim = "oneshot",
 })
 
--- Contact: the wall within reach of the body, at waist and chest height.
+-- Contact: the wall within reach of the body, at waist and chest height. The
+-- reach is from the COLLISION box (Body.collisionHalfWidth, about 29), not
+-- the drawn one (about 20): a body touching a wall at an angle touches it with
+-- a corner of the box, and was refused as "no wall" (v0.88).
 local CONTACT_FRACS = { 0.45, 0.75 }
 local CONTACT_MARGIN = 26          -- beyond the body's half-width
+-- The stand-off: the collision box this far off the face while braced.
+local STANDOFF = 11
+local STANDOFF_FRACS = { 0.2, 0.45, 0.75, 0.95 }   -- heights checked for the face and the room behind
+local PAD_HALF, PAD_DROP = 5, 0.5  -- the pad's half-height; its top this far under the held feet
 local WALL_MAX_NZ = 0.35           -- |normal.z| above this is a slope, not a wall
 local FACING_DOT = -0.55           -- forward . normal: facing into the wall
 -- No HeightMap: terrain slopes read as walls (the parked WallJump's lesson).
@@ -90,6 +111,7 @@ local settleTime = 0
 local padTop = nil
 local boostLeft = 0
 local boosted = false
+WallJumpState.lastStandoff = nil   -- { moved, face } for the debug HUD and tests
 
 local function setBoost(on)
     if on == boosted then return end
@@ -110,7 +132,7 @@ end
 local function wallContact()
     local pos = mwSelf.position
     local fwd = Geom.forward(mwSelf)
-    local reach = Body.halfWidth() + CONTACT_MARGIN
+    local reach = Body.collisionHalfWidth() + CONTACT_MARGIN
     for _, f in ipairs(CONTACT_FRACS) do
         local from = pos + util.vector3(0, 0, Body.frac(f))
         local res = nearby.castRay(from, from + fwd * reach, WALL_RAY_OPTS)
@@ -148,6 +170,39 @@ local function refuse(why)
     return nil
 end
 
+-- Where to hold the body: its collision box STANDOFF off the nearest part of
+-- the wall at any of the body's heights, moved straight out along the wall's
+-- normal and no further back than the room behind allows. The facing is left
+-- alone: turning the body would turn a first-person view with it. Returns the
+-- position and how far it moved.
+local function braceSpot(normal)
+    local pos = mwSelf.position
+    local out = Geom.flat(normal)
+    if not out then return pos, 0 end
+    local into = -out
+    local half = Body.collisionHalfWidth()
+    local want = half + STANDOFF
+    -- the nearest face along the normal, over the body's height
+    local face = math.huge
+    for _, f in ipairs(STANDOFF_FRACS) do
+        local from = pos + util.vector3(0, 0, Body.frac(f))
+        local res = nearby.castRay(from, from + into * (want + 40), WALL_RAY_OPTS)
+        if res.hit then face = math.min(face, (res.hitPos - from):dot(into)) end
+    end
+    if face == math.huge then return pos, 0 end
+    local need = want - face
+    if need > 0 then
+        -- the room behind: never back into something else
+        for _, f in ipairs(STANDOFF_FRACS) do
+            local from = pos + util.vector3(0, 0, Body.frac(f))
+            local res = nearby.castRay(from, from + out * (need + half), WALL_RAY_OPTS)
+            if res.hit then need = math.min(need, (res.hitPos - from):dot(out) - half) end
+        end
+    end
+    need = math.max(0, need)
+    return pos + out * need, need
+end
+
 function WallJumpState:canEnter(payload, from)
     if from ~= "Airborne" then return refuse("not airborne") end
     local landings = EngineSync.data.landings
@@ -180,12 +235,16 @@ function WallJumpState:enter(plan)
     Anim.setVariant("brace")
     setBoost(WallJumpState.lastOk)
     boostLeft = 0
-    -- The body held still for a moment (the brace teleports it to one spot
-    -- each frame, which zeroes the rise or fall the press came in with) and
-    -- the pad placed just under the feet at that same spot. Both take the
-    -- actor's position in the same global frame, Brace first.
-    core.sendGlobalEvent('FLOW_Brace_Start', { actor = mwSelf, duration = BRACE_HOLD })
-    core.sendGlobalEvent('FLOW_Pad_Spawn', { actor = mwSelf, under = true })
+    -- The body held still for a moment at the stand-off spot (the brace
+    -- teleports it there each frame, which also kills the rise or fall the
+    -- press came in with), and the pad placed under THAT spot, PAD_DROP below
+    -- the feet.
+    local spot, moved = braceSpot(plan.normal)
+    WallJumpState.lastStandoff = { moved = moved }
+    core.sendGlobalEvent('FLOW_Brace_Start', { actor = mwSelf, duration = BRACE_HOLD,
+        position = spot })
+    core.sendGlobalEvent('FLOW_Pad_Spawn', { actor = mwSelf,
+        position = spot - util.vector3(0, 0, PAD_HALF + PAD_DROP) })
 end
 
 local function liftOff()
@@ -225,6 +284,9 @@ end
 
 function WallJumpState:update(dt, syncData, inputData)
     timeInState = timeInState + dt
+    -- nothing carries the body toward the wall while it stands on the pad
+    mwSelf.controls.movement = 0
+    mwSelf.controls.sideMovement = 0
 
     if phase == "contact" then
         -- Jump held up the whole time, so the press below is a fresh one

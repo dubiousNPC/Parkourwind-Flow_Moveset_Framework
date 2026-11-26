@@ -1,4 +1,4 @@
--- v0.87: ledges grabbed on a TAP of Jump, and the wall jump off a pad.
+-- v0.87: ledges grabbed on a TAP of Jump, and the wall jump off a pad. v0.88: the stand-off.
 --   python3 tools/sim/run_lua.py tools/sim/test_walljump.lua .
 -- The mock's engine jump (mock.lua, physics) fires on a fresh press of
 -- self.controls.jump while standing, which is all the wall jump relies on; the
@@ -236,6 +236,57 @@ check("the pad is in the save", #saved.pads == 1, #saved.pads)
 backend.engineHandlers.onLoad(saved)
 check("and removed on load", M.padCount() == 0, M.padCount())
 M.setSetting('skillChecks', nil)
+
+print("[13] the brace stands the body off the wall (v0.88)")
+M.run(2)                         -- let [12]'s wall jump finish
+local Body = require('scripts/Flow/core/body')
+local half = Body.collisionHalfWidth()
+check("the collision half-width, not the drawn one (" .. string.format("%.1f", half) .. ")", half > 28 and half < 31, half)
+local function standoffAt(y0, behind)
+    M.reset(v3(0, y0, 0), 0)
+    M.run(1)
+    WJ.reset()
+    M.box("wall", -300, 40, 0, 300, 400, 300)
+    if behind then M.box("back", -300, behind - 200, 0, 300, behind, 300) end
+    M.pitch = 0.4
+    M.run(0.3)
+    M.player.position = v3(0, y0, M.player.position.z)
+    M.player.vz = 200
+    M.run(0.15)
+    M.player.position = v3(0, y0, M.player.position.z)
+    press()
+    local st = M.state()
+    M.step(); M.step()
+    return st, M.player.position.y
+end
+local st1, y1 = standoffAt(15)
+check("pressed into the wall -> WallJump", st1 == "WallJump", st1 .. " / " .. WJ.lastRefusal)
+check("held with the box 11 off the face (centre " .. string.format("%.1f", 40 - y1) .. " from it)",
+    math.abs((40 - y1) - (half + 11)) < 1.5, 40 - y1)
+local padTop
+for o in pairs(M.objects) do
+    if o.box then padTop = o.position.z + 5 end
+end
+check("the pad lies under the held spot, not inside the body", padTop ~= nil and padTop <= M.player.position.z + 0.01,
+    tostring(padTop) .. " vs feet " .. M.player.position.z)
+M.run(1)
+-- W held all the way: nothing walks the body into the wall while braced
+M.reset(v3(0, 15, 0), 0); M.run(1); WJ.reset()
+M.box("wall", -300, 40, 0, 300, 400, 300)
+M.pitch = 0.4
+M.pressed.MoveForward = true
+M.run(0.3); M.player.vz = 200; M.run(0.15)
+press()
+local fwdHeld = M.state() == "WallJump" and (M.player.controls.movement or 0)
+M.step()
+check("forward is zeroed while braced, though W is held", M.state() ~= "WallJump" or M.player.controls.movement == 0,
+    tostring(M.player.controls.movement) .. " / " .. tostring(fwdHeld))
+M.pressed = {}
+M.run(2)
+local st2, y2 = standoffAt(15, -20)
+check("a wall behind: moved back only as far as it allows", st2 == "WallJump" and y2 <= 15 and (y2 - half) >= -20 - 0.5, y2)
+M.run(2)
+WJ.reset()
 
 print(string.format("\n%d passed, %d failed", pass, fail))
 if fail > 0 then os.exit(1) end

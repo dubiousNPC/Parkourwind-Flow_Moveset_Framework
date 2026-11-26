@@ -212,7 +212,7 @@ function WallRunState:update(dt, syncData, inputData)
         
         if floorCheck.hit then
             debugPrint("EXIT: Landed")
-            return "Idle"  -- was "Sprint" - not registered by default, see states/optional/README.md
+            return "Idle"  -- was "Sprint" - not registered by default, see states/experimental/README.md
         end
     end
 
