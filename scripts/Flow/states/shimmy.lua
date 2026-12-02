@@ -30,6 +30,10 @@ local LIP_PROBE_DOWN = 40.0  -- and end it this far below
 local BODY_CLEARANCE = 25.0  -- lateral clearance the torso needs to exist
 
 local RAY_OPTS = { ignore = mwSelf }
+local CLEAR_OPTS = {
+    ignore = mwSelf,
+    collisionType = nearby.COLLISION_TYPE.World + nearby.COLLISION_TYPE.HeightMap + nearby.COLLISION_TYPE.Door,
+}
 
 local function lateralVector(wallNormal)
     local flat = Geom.flat(wallNormal)
@@ -56,6 +60,11 @@ function ShimmyState:canEnter(payload)
         util.vector3(stepLip.x, stepLip.y, stepLip.z - LIP_PROBE_DOWN), RAY_OPTS)
     if not lipRes.hit then return nil end
     if lipRes.hitNormal and lipRes.hitNormal.z < 0.7 then return nil end
+
+    -- the body at the end of the step (safety prototype): along a curved
+    -- rock the straight step runs into the rock
+    if not Geom.bodyClear(pos + offset, CLEAR_OPTS, nil, pos) then return nil end
+    if Geom.indoors() and not Geom.standingRoomAbove(lipRes.hitPos, CLEAR_OPTS) then return nil end
 
     return { dir = payload.dir, normal = payload.normal, lip = lipRes.hitPos,
              startPos = pos, endPos = pos + offset }
@@ -89,11 +98,6 @@ end
 function ShimmyState:update(dt, syncData, inputData)
     timeInState = timeInState + dt
 
-    -- A PRESS: the grab was made with jump held. See ledge_hang.lua.
-    -- With a direction held it is a boost, as from the hang. Without one it
-    -- is the hang's climb, kept until the step lands: a step now lasts
-    -- STEP_TIME, and a climb pressed during it used to become a WallBoost
-    -- off the wall.
     if inputData.jumpPressed then
         if math.abs(inputData.moveVector.x) > 0.1 then
             return "WallBoost", { normal = step.normal, dir = step.dir }
@@ -119,7 +123,7 @@ function ShimmyState:update(dt, syncData, inputData)
         if climbQueued then
             return "Mantle", { ledge = step.lip, vouched = true }
         end
-        return "LedgeHang", { lip = step.lip, normal = step.normal, dir = step.dir }
+        return "LedgeHang", { lip = step.lip, normal = step.normal, dir = step.dir, pos = step.endPos }
     end
 end
 

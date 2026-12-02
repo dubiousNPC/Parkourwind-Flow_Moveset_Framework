@@ -8,6 +8,7 @@
 local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
+local Settings = require('scripts/Flow/settings')
 local nearby = require('openmw.nearby')
 local BaseState = require('scripts/Flow/states/base_state')
 local Anim = require('scripts/Flow/playerAnim')
@@ -58,7 +59,8 @@ function LadderState:canEnter()
     nextProbe = now + PROBE_INTERVAL
 
     local origin = mwSelf.position + util.vector3(0, 0, DETECT_HEIGHT)
-    local res = nearby.castRay(origin, origin + Geom.forward(mwSelf) * DETECT_REACH, RAY_OPTS)
+    local reach = DETECT_REACH * math.max(1.0, Settings.reachScale())
+    local res = nearby.castRay(origin, origin + Geom.forward(mwSelf) * reach, RAY_OPTS)
     if not (res.hit and looksLikeLadder(res.hitObject)) then return nil end
     local flat = Geom.flat(res.hitNormal)
     if not flat then return nil end

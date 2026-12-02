@@ -27,23 +27,11 @@ local RUNGS = { "Vault", "Mantle", "LedgeHang" }
 
 local FORWARD_DEADZONE = 0.1
 
--- Reaching for a ledge. The ladder used to run only while Jump was HELD, and
--- a normal jump is a tap: by the time a running jump reached the wall the key
--- was up, so LedgeHang (and a mid-air Mantle) never fired in ordinary play -
--- only for lips already in reach on the frame of the press. Measured in
--- OpenMW 0.52 on the flow_normal scenario: 0 hangs from a tap past a lip
--- 1.6 x height. A jump the player STARTED (a press up to JUMP_INTENT_WINDOW
--- before leaving the ground, any press in the air, or a wall jump) now keeps
--- the ladder reaching for the whole flight while forward is held. Held Jump
--- still works as before. The "Grab Ledges Without Holding Jump" setting turns
--- the new reach off.
 local JUMP_INTENT_WINDOW = 0.4
 
 local ROLL_MIN_AIR_TIME = 0.75
 
--- Skydive arms on its own after a sustained fall, with real air below.
 local SKYDIVE_ARM_TIME = 1.2
-local SKYDIVE_CLEARANCE = 1200.0
 local SKYDIVE_MIN_FALL_SPEED = 300.0
 
 local HEAVY_FALL_SPEED = 900.0   -- u/s down: the air pool narrows to the big tumbles
@@ -80,7 +68,7 @@ local DOWN_RAY_OPTS = {
 local function skydiveClearance()
     local pos = mwSelf.position
     return not nearby.castRay(pos,
-        pos - util.vector3(0, 0, SKYDIVE_CLEARANCE), DOWN_RAY_OPTS).hit
+        pos - util.vector3(0, 0, Settings.skydiveMinHeight()), DOWN_RAY_OPTS).hit
 end
 
 input.registerTriggerHandler("Jump", async:callback(function()
@@ -173,9 +161,12 @@ function AirborneState:update(dt, syncData, inputData)
     local feetWet = wl and mwSelf.position.z < wl - 10
     local reaching = not slippedFlight
         and (inputData.jump or (grabIntent and inputData.moveVector.y > FORWARD_DEADZONE))
+    if Surface.climbPending() and Surface.lipPoint() and not feetWet
+       and StateManager.setState("Mantle", { ledge = Surface.lipPoint() }) then
+        Surface.consumeClimb()
+        return
+    end
     if reaching and not feetWet and StateManager.tryAny(RUNGS) then return end
-    -- WallJump is the rung above them all, on a PRESS: everything that could
-    -- reach the top on its own has refused by now (see states/wall_jump.lua).
     if inputData.jumpPressed and not feetWet and not syncData.isGrounded
        and StateManager.setState("WallJump") then
         return
@@ -223,10 +214,7 @@ function AirborneState:update(dt, syncData, inputData)
     local fellFor = AirPose.takeFallingTime()
     AirPose.clear()
 
-    -- The landing check: skill, agility and LUCK, scaled by the remaining
-    -- FATIGUE %, against the impact speed, with a roll. Its band picks the
-    -- clips (core/fall_plan.lua). Taken after AirPose.clear(), so a skydive's
-    -- acrobatics buff is already gone and the player's own skill is tested.
+    -- The landing check
     local impact = -fallVz
 
     if skydiveLanding then

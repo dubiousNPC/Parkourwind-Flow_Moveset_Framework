@@ -5,6 +5,7 @@ local input = require('openmw.input')
 local core = require('openmw.core')
 local util = require('openmw.util')
 local I = require('openmw.interfaces')
+local async = require('openmw.async')
 
 local InputManager = {
     intents = {
@@ -30,20 +31,53 @@ for x = -1, 1 do
 end
 InputManager.intents.moveVector = MOVE[0][0]
 
+-- A stick counts as a direction past this much of its throw. OpenMW's own
+-- deadzone has already been applied to the value.
+local STICK_THRESHOLD = 0.35
+local function axisDir(v)
+    if v > STICK_THRESHOLD then return 1 elseif v < -STICK_THRESHOLD then return -1 end
+    return 0
+end
+
+-- Jump held. For keys and buttons, isActionPressed. A trigger is an axis: the
+-- engine fires the Jump action once it passes 0.6, but isActionPressed reads
+-- true only at exactly 1.0, so a trigger pulled most of the way jumped the
+-- engine and nothing in FLOW. A trigger counts as held when it is past the
+-- engine's threshold AND it fired the Jump action on the way (so it really is
+-- bound to Jump).
+local TRIGGER_THRESHOLD = 0.6
+local TRIGGERS = { input.CONTROLLER_AXIS.TriggerLeft, input.CONTROLLER_AXIS.TriggerRight }
+local triggerJump = {}   -- axis -> true while that trigger, which fired Jump, stays past the threshold
+input.registerTriggerHandler("Jump", async:callback(function()
+    for _, ax in ipairs(TRIGGERS) do
+        if input.getAxisValue(ax) > TRIGGER_THRESHOLD then triggerJump[ax] = true end
+    end
+end))
+local function jumpIsHeld()
+    local held = input.isActionPressed(input.ACTION.Jump)
+    for _, ax in ipairs(TRIGGERS) do
+        if triggerJump[ax] then
+            if input.getAxisValue(ax) > TRIGGER_THRESHOLD then held = true else triggerJump[ax] = nil end
+        end
+    end
+    return held
+end
+
 function InputManager.update()
     if I.UI.getMode() ~= nil then
         InputManager.reset()
         return
     end
 
-    local mx, my = 0, 0
-    if input.isActionPressed(input.ACTION.MoveRight) then mx = mx + 1 end
-    if input.isActionPressed(input.ACTION.MoveLeft) then mx = mx - 1 end
-    if input.isActionPressed(input.ACTION.MoveForward) then my = my + 1 end
-    if input.isActionPressed(input.ACTION.MoveBackward) then my = my - 1 end
+    -- Movement from OpenMW's Lua movement actions, which merge the keys and
+    -- the controller's left stick (0..1 each). input.isActionPressed only
+    -- sees the KEY binding: a stick never reaches it, so on a controller
+    -- FLOW saw no direction at all (no Shimmy, no Roll, no kick).
+    local mx = axisDir(input.getRangeActionValue("MoveRight") - input.getRangeActionValue("MoveLeft"))
+    local my = axisDir(input.getRangeActionValue("MoveForward") - input.getRangeActionValue("MoveBackward"))
     InputManager.intents.moveVector = MOVE[mx][my]
 
-    local jumpHeld = input.isActionPressed(input.ACTION.Jump)
+    local jumpHeld = jumpIsHeld()
     if jumpLatched then
         if jumpHeld then jumpHeld = false else jumpLatched = false end
     end

@@ -43,12 +43,13 @@ local SensorExt = {
 }
 
 -- Hands height, and the floor/ceiling of what they can catch.
-function SensorExt.grabMinHeight() return Body.frac(HANDS_FRAC) end
-function SensorExt.grabFloorHeight() return Body.frac(HANDS_FRAC - PROBE_BELOW) end
-function SensorExt.grabMaxHeight() return Body.frac(HANDS_FRAC + PROBE_ABOVE) end
+-- (the Climb Height setting scales the whole band)
+function SensorExt.grabMinHeight() return Body.frac(HANDS_FRAC * Settings.climbHeightScale()) end
+function SensorExt.grabFloorHeight() return Body.frac((HANDS_FRAC - PROBE_BELOW) * Settings.climbHeightScale()) end
+function SensorExt.grabMaxHeight() return Body.frac((HANDS_FRAC + PROBE_ABOVE) * Settings.climbHeightScale()) end
 
 -- Height the forward wall ray is cast at. NOT the catch height.
-function SensorExt.wallProbeHeight() return Body.frac(HANDS_FRAC - WALL_PROBE_DROP) end
+function SensorExt.wallProbeHeight() return Body.frac((HANDS_FRAC - WALL_PROBE_DROP) * Settings.climbHeightScale()) end
 
 -- From just above the band ceiling down to the band floor.
 function SensorExt.ledgeDrop()
@@ -142,14 +143,16 @@ function SensorExt.updateLedgeHang(dt, inputIntents, syncData)
     -- passed over the top and the lip was looked for at a fixed 92 units out.
     -- On a wall 30 units away that is 60 units into the top: the hang snapped
     -- to a point inside the wall, and a thin parapet was missed altogether.
+    local grabReach = SensorExt.GRAB_REACH * Settings.reachScale()
+    local climbScale = Settings.climbHeightScale()
     local wallRes, wallProbePos
     for i = 1, #WALL_PROBE_FRACS do
-        wallProbePos = pos + util.vector3(0, 0, Body.frac(WALL_PROBE_FRACS[i]))
-        wallRes = nearby.castRay(wallProbePos, wallProbePos + (forward * SensorExt.GRAB_REACH), WORLD_RAY_OPTS)
+        wallProbePos = pos + util.vector3(0, 0, Body.frac(WALL_PROBE_FRACS[i] * climbScale))
+        wallRes = nearby.castRay(wallProbePos, wallProbePos + (forward * grabReach), WORLD_RAY_OPTS)
         if wallRes.hit and math.abs(wallRes.hitNormal.z) < SensorExt.WALL_MAX_Z_NORMAL then break end
     end
 
-    local lipDist = SensorExt.GRAB_REACH * 0.8
+    local lipDist = grabReach * 0.8
     if wallRes.hit then
         local flat = wallRes.hitPos - wallProbePos
         lipDist = math.sqrt(flat.x * flat.x + flat.y * flat.y) + SensorExt.LIP_CHECK_DEPTH

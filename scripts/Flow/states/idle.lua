@@ -32,14 +32,16 @@ function IdleState:update(dt, syncData, inputData)
         return "Airborne"
     end
 
-    -- A climb asked for from the water (Surface's window) counts as Jump held.
     local pending = Surface.climbPending()
+    if pending and Surface.lipPoint()
+       and StateManager.setState("Mantle", { ledge = Surface.lipPoint() }) then
+        Surface.consumeClimb()
+        return
+    end
     if (inputData.jump or pending) and StateManager.tryAny(JUMP_RUNGS) then
         if pending then Surface.consumeClimb() end
         return
     end
-    -- Out of the water the lip is already known and was checked for a place
-    -- to stand: Mantle onto it directly (its own checks still apply).
     if pending and Surface.lipPoint()
        and StateManager.setState("Mantle", { ledge = Surface.lipPoint() }) then
         Surface.consumeClimb()

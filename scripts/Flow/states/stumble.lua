@@ -46,8 +46,6 @@ function StumbleState:update(dt, syncData, inputData)
     timeInState = timeInState + dt
 
     if types.Actor.isDead(mwSelf) then return "Idle" end
-    -- an engine knockdown takes over the single fallback clip; a planned
-    -- sequence plays at Scripted priority over it and is held for its length
     if not types.Actor.canMove(mwSelf) and not planned then return "Idle" end
 
     mwSelf.controls.movement = 0
@@ -58,9 +56,7 @@ function StumbleState:update(dt, syncData, inputData)
     Anim.tickChain()
 
     -- The engine's own knockdown (2.6 s, measured) can outlast a short planned
-    -- landing (101df is 1.67 s). Handing back then showed the vanilla
-    -- knockdown underneath for about a second, so hold FLOW's last pose until
-    -- the engine lets go, within a cap.
+    -- landing (101df is 1.67 s)
     if timeInState >= duration then
         if not planned or types.Actor.canMove(mwSelf) or timeInState >= duration + ENGINE_HOLD_MAX then
             return "Idle"

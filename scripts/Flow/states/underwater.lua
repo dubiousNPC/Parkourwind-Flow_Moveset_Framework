@@ -19,20 +19,23 @@ local SkillCheck = require('scripts/Flow/core/skill_check')
 
 local UnderwaterState = BaseState.new("Underwater", {})
 
+local RETRY_EVERY = 0.2
+local retryIn = 0
+
 function UnderwaterState:enter()
-    -- Nothing from the air survives into water: no botch to pay on the shore.
+    retryIn = 0
     SkillCheck.clearBotch()
 end
 
 function UnderwaterState:update(dt, syncData, inputData)
     if not Surface.inWater() then
-        -- Standing on the water in the window counts as ground: Idle, which
-        -- then sees the pending climb.
         if syncData.isGrounded then return "Idle" end
         return "Airborne"
     end
 
-    if inputData.jumpPressed and Surface.atSurface() then
+    retryIn = retryIn - dt
+    if (inputData.jumpPressed or (inputData.jump and retryIn <= 0)) and Surface.atSurface() then
+        retryIn = RETRY_EVERY
         Surface.tryOpen()
     end
     return nil

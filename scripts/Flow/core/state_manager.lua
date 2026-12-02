@@ -8,6 +8,8 @@ local Anim = require('scripts/Flow/playerAnim')
 local Settings = require('scripts/Flow/settings')
 local Owned = require('scripts/Flow/core/owned')
 local EngineSync = require('scripts/Flow/core/engine_sync')
+local mwSelf = require('openmw.self')
+local types = require('openmw.types')
 
 local StateManager = {
     states = {},
@@ -20,7 +22,43 @@ local NO_TRAITS = {}
 -- What the FSM currently holds. overrideMovementControls is ONE shared flag:
 -- it is written only when this changes, so FLOW never releases another mod's
 -- override while it sits in a state that holds none.
-local held = { movement = false, combat = false, suspend = false, teleports = false }
+local held = { movement = false, combat = false, suspend = false, teleports = false, hands = false }
+
+-- Hands busy: a state that overrides everything has both hands on a wall,
+-- a ladder or an obstacle (Vault, Mantle, LedgeHang, Shimmy, Ladder). Its
+-- clip owns every bone, so a weapon or a spell readied there only shows as a
+-- sword or a glow stuck in a hanging hand, and attacking from it is blocked
+-- anyway. The weapon keys are blocked by overrideCombatControls, but that is
+-- ONE flag shared by every mod (another mod releasing it frees the keys
+-- mid-hang), and nothing stops a quick key or a script setting the stance.
+-- So: put the weapon or magic away when the hands become busy, keep it away
+-- while they are (one getStance a frame, in these states only), and ready it
+-- again when they are free. The pattern is Consuming Animated's
+-- beginStanceOverride / endStanceOverride.
+local Actor = types.Actor
+local savedStance = nil
+local function handsBusy(busy)
+    if busy == held.hands then return end
+    held.hands = busy
+    if busy then
+        local st = Actor.getStance(mwSelf)
+        savedStance = (st ~= Actor.STANCE.Nothing) and st or nil
+        if savedStance then Actor.setStance(mwSelf, Actor.STANCE.Nothing) end
+    else
+        if savedStance and Actor.getStance(mwSelf) == Actor.STANCE.Nothing then
+            Actor.setStance(mwSelf, savedStance)
+        end
+        savedStance = nil
+    end
+end
+local function keepHandsEmpty()
+    if Actor.getStance(mwSelf) ~= Actor.STANCE.Nothing then
+        Actor.setStance(mwSelf, Actor.STANCE.Nothing)
+        -- someone readied it past our override: that override was released
+        -- under us (shared flag), so hold it again
+        I.Controls.overrideCombatControls(true)
+    end
+end
 
 local function applyTraits(t)
     t = t or NO_TRAITS
@@ -39,6 +77,7 @@ local function applyTraits(t)
         Owned.effect(core.magic.EFFECT_TYPE.Levitate, suspend and LEVITATE_MAG or -LEVITATE_MAG)
         held.suspend = suspend
     end
+    handsBusy(t.overrides == "all")
     local teleports = t.teleports == true
     if teleports ~= held.teleports then
         EngineSync.suspendTeleportDetection(teleports)
@@ -139,6 +178,7 @@ function StateManager.update(dt, syncData, inputData)
     local state = StateManager.activeState
     if not state then return end
 
+    if held.hands then keepHandsEmpty() end
     local requested, payload = state:update(dt, syncData, inputData)
     -- The update may already have transitioned through tryAny.
     if requested and StateManager.activeState == state then
@@ -149,6 +189,10 @@ end
 function StateManager.getActiveState()
     return StateManager.activeState
 end
+
+-- For other mods (Consuming Animated, quick-key mods): true while FLOW holds
+-- the player's hands (no weapon, no magic, no item animations).
+function StateManager.handsBusy() return held.hands end
 
 function StateManager.getActiveStateName()
     return StateManager.activeState and StateManager.activeState.name or "None"

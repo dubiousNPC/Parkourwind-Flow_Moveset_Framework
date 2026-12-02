@@ -12,6 +12,7 @@ local Settings = require('scripts/Flow/settings')
 local Sensor = require('scripts/Flow/core/sensor')
 local Geom = require('scripts/Flow/core/geom')
 local Refusal = require('scripts/Flow/core/refusal')
+local Body = require('scripts/Flow/core/body')
 
 local MantleState = BaseState.new("Mantle", {
     overrides = "all", teleports = true, anim = "oneshot",
@@ -29,6 +30,7 @@ local MIN_DURATION = 0.58   -- pwmantle 0.4s at speed .7; shorter cuts the clip
 local CLIMB_SPEED_UNITS_PER_SEC = 200.0
 local LANDING_BUFFER = 35.0
 local LEDGE_PUSH_IN = 45.0   -- distance past the ledge edge to finish
+local PUSH_INS = { LEDGE_PUSH_IN, 32.0, 60.0 }   -- tried in order until the body fits
 local TIMEOUT_MAX = 2.0
 local COMPLETION_GRACE = 0.06
 
@@ -47,8 +49,8 @@ local function refuse(ledge, why)
 end
 
 -- payload: { ledge = pos, vouched = bool } from LedgeHang, else the Sensor.
--- A vouched ledge was already validated as a hang and skips the destination
--- probes.
+-- A vouched ledge (from a hang) skips the refusal memory only: the
+-- destination is checked either way.
 function MantleState:canEnter(payload)
     local ledge, vouched
     if payload and payload.ledge then
@@ -61,15 +63,22 @@ function MantleState:canEnter(payload)
 
     local startPos = mwSelf.position
     local pushDir = Geom.flat(ledge - startPos) or Geom.forward(mwSelf)
-    local targetPos = ledge + util.vector3(0, 0, LANDING_BUFFER) + pushDir * LEDGE_PUSH_IN
 
-    if targetPos.z <= startPos.z then return refuse(ledge, "target at or below start height") end
-
-    if not vouched then
-        local ok, why = Geom.standable(targetPos, DEST_HEAD_PROBE, DEST_FLOOR_PROBE,
-                                       DEST_FLOOR_TOLERANCE, DEST_RAY_OPTS)
-        if not ok then return refuse(ledge, why) end
+    local targetPos, why
+    for _, push in ipairs(PUSH_INS) do
+        local t = ledge + util.vector3(0, 0, LANDING_BUFFER) + pushDir * push
+        if t.z <= startPos.z then why = "target at or below start height"; break end
+        local ok, w = Geom.standable(t, Body.height(), DEST_FLOOR_PROBE, DEST_FLOOR_TOLERANCE, DEST_RAY_OPTS)
+        if ok then ok, w = Geom.bodyClear(t, DEST_RAY_OPTS) end
+        if ok and Geom.indoors() then ok, w = Geom.insideShell(t, DEST_RAY_OPTS) end
+        local rise = util.vector3(startPos.x, startPos.y, t.z)
+        local crown = util.vector3(0, 0, Body.height() - 2)
+        if ok and nearby.castRay(startPos + crown, rise + crown, DEST_RAY_OPTS).hit then ok, w = false, "no room to rise" end
+        if ok then ok, w = Geom.pathClear(rise, t, DEST_RAY_OPTS) end
+        if ok then targetPos = t; break end
+        why = w
     end
+    if not targetPos then return refuse(ledge, why or "no room") end
 
     return {
         startPos = startPos,

@@ -241,10 +241,25 @@ pre['openmw.storage'] = function() return {
 } end
 M.pressed = {}
 M.triggers = {}
+-- Several scripts may handle one trigger (Airborne's roll tap and the input
+-- layer's trigger tracking both handle Jump): M.triggers[name]() fires them all.
+local triggerLists = {}
 pre['openmw.input'] = function() return {
     ACTION = setmetatable({}, { __index = function(_, k) return k end }),
+    CONTROLLER_AXIS = setmetatable({}, { __index = function(_, k) return k end }),
     isActionPressed = function(a) return M.pressed[a] == true end,
-    registerTriggerHandler = function(name, cb) M.triggers[name] = cb end,
+    -- the Lua movement actions: keys only in the sim (no stick)
+    getRangeActionValue = function(a) return M.pressed[a] == true and 1 or 0 end,
+    getAxisValue = function() return 0 end,
+    registerTriggerHandler = function(name, cb)
+        local list = triggerLists[name]
+        if not list then
+            list = {}
+            triggerLists[name] = list
+            M.triggers[name] = function(...) for i = 1, #list do list[i](...) end end
+        end
+        list[#list + 1] = cb
+    end,
 } end
 M.anim = { played = {}, playing = {}, startedAt = {} }
 -- A one-pass fall clip ends after its measured length, so a planned landing
@@ -310,6 +325,9 @@ local function activeEffects()
 end
 pre['openmw.types'] = function() return {
     Actor = {
+        STANCE = { Nothing = 0, Weapon = 1, Spell = 2 },
+        getStance = function() return M.stance or 0 end,
+        setStance = function(_, v) M.stance = v end,
         isOnGround = function() return grounded() end,
         canMove = function() return not M.knockedDown end,
         isDead = function() return false end,

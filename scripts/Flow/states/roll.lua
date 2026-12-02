@@ -18,8 +18,6 @@ local RollState = BaseState.new("Roll", { overrides = "movement", anim = "onesho
 local ROLL_DURATION = 1.07   -- pwroll1's own length, read from the .kf
 
 local ACROBATICS_BONUS = 50
--- Held this long into the roll so the engine's landing frame sees it, whichever
--- side of Lua's update the damage lands on.
 local IMPACT_WINDOW = 0.25
 
 local buffApplied = false

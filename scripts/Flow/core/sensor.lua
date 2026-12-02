@@ -60,7 +60,7 @@ local Sensor = {
 
 function Sensor.minVaultHeight()  return Body.frac(VAULT_MIN_FRAC)  end
 function Sensor.maxHurdleHeight() return Body.frac(VAULT_MAX_FRAC)  end
-function Sensor.maxMantleHeight() return Body.frac(MANTLE_MAX_FRAC) end
+function Sensor.maxMantleHeight() return Body.frac(MANTLE_MAX_FRAC * Settings.climbHeightScale()) end
 
 local function getForwardVector(rot)
     local yaw = rot:getYaw()
@@ -90,7 +90,8 @@ local function getObjectName(obj)
 end
 
 local function tryLowScan(pos, forward, maxReach)
-    local reach = math.min(Sensor.LOW_SCAN_REACH, maxReach)
+    -- (scaled by the Reach setting like the rest; maxReach already is)
+    local reach = math.min(Sensor.LOW_SCAN_REACH * Settings.reachScale(), maxReach)
     if reach <= 0 then return nil end
 
     local right = util.vector3(-forward.y, forward.x, 0)
@@ -141,7 +142,8 @@ function Sensor.registerSharedRay()
         return
     end
 
-    I.SharedRay.requestDistance(Sensor.MAX_REACH)
+    -- the longest the Reach setting can make it
+    I.SharedRay.requestDistance(Sensor.MAX_REACH * Settings.REACH_SCALE_MAX)
 end
 
 -- Called instead of update on frames nothing asked for a reading.
@@ -173,8 +175,9 @@ function Sensor.update(dt, inputIntents, syncData)
     local rot = self.object.rotation
     local forward = getForwardVector(rot)
 
-    local dynamicReach = Sensor.BASE_REACH + (syncData.forwardVelocity * Sensor.VELOCITY_FACTOR)
-    dynamicReach = math.min(dynamicReach, Sensor.MAX_REACH)
+    local reachScale = Settings.reachScale()
+    local dynamicReach = Sensor.BASE_REACH * reachScale + (syncData.forwardVelocity * Sensor.VELOCITY_FACTOR)
+    dynamicReach = math.min(dynamicReach, Sensor.MAX_REACH * reachScale)
 
     local wallPos, wallNormal, wallDist, source
 

@@ -18,6 +18,7 @@ local mwSelf = require('openmw.self')
 local types = require('openmw.types')
 local nearby = require('openmw.nearby')
 local util = require('openmw.util')
+local Settings = require('scripts/Flow/settings')
 local Owned = require('scripts/Flow/core/owned')
 local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
@@ -29,8 +30,9 @@ Surface.WINDOW = 0.5          -- seconds of water walking: long enough to stand 
 Surface.WINDOW_LOW = 1.0      -- a lip under Vault's minimum is walked onto, not jumped: more time
 Surface.WINDOW_MAX = 2.0      -- the window never outlasts this, airborne or not
 Surface.REACH = 115           -- the forward sensor's standing reach (95) plus a stroke
-Surface.LIP_PAST_FACE = 20    -- how far past the rock's face to look down for its top
-Surface.MIN_LIP = 12          -- below this the swimmer can just swim onto it
+Surface.LIP_PAST_FACES = { 20, 40, 60 } -- how far past the rock's face to look down for its top
+Surface.MIN_LIP = 3           -- a lip this low is walked onto from the window (was 12: 3-12 could not be left at all;
+                               -- the swimmer floats 120+ under and cannot step out)
 Surface.STAND_GRACE = 0.25    -- standing on the water this long with no climb started: drop back in
 Surface.STAND_GRACE_FRAMES = 5 -- ...and at least this many frames: the sensor's wall ray is async,
                                -- so at a low frame rate 0.25 s is only 2-3 frames (measured: 10 fps
@@ -39,7 +41,7 @@ Surface.MAX_FACE_NZ = 0.5     -- the face must be steep: a beach or a sloped roc
 Surface.MIN_TOP_NZ = 0.7      -- and its top flat enough to stand on (Shimmy's lip test)
 -- What Mantle demands of its destination (states/mantle.lua). Copied, not
 -- required, so this module does not load a state.
-local TOP_PUSH_IN, TOP_LIFT, TOP_HEAD, TOP_FLOOR, TOP_TOL = 45.0, 35.0, 90.0, 200.0, 60.0
+local TOP_PUSH_IN, TOP_LIFT, TOP_FLOOR, TOP_TOL = 45.0, 35.0, 200.0, 60.0
 local VAULT_MIN_FRAC = 0.18   -- Sensor's: below this the engine's step takes it
 Surface.MAX_LIP_FRAC = 0.95   -- Sensor's MANTLE_MAX_FRAC, from feet standing on the water
 Surface.SURFACE_SLACK = 1.25  -- feet this many body-heights under is "at the surface" (floats measured 120-133)
@@ -109,18 +111,27 @@ function Surface.lipAhead()
     local pos = mwSelf.position
     local fwd = Geom.forward(mwSelf)
     local origin = util.vector3(pos.x, pos.y, wl + 5)
-    local face = nearby.castRay(origin, origin + fwd * Surface.REACH, RAY_OPTS)
+    local face = nearby.castRay(origin, origin + fwd * (Surface.REACH * Settings.reachScale()), RAY_OPTS)
     if not face.hit then return nil, "no face" end
     if face.hitNormal and math.abs(face.hitNormal.z) > Surface.MAX_FACE_NZ then return nil, "face not steep" end
-    local past = face.hitPos + fwd * Surface.LIP_PAST_FACE
     local height = Body.height()
-    local maxLip = height * Surface.MAX_LIP_FRAC
-    local top = nearby.castRay(util.vector3(past.x, past.y, wl + maxLip + 5),
-        util.vector3(past.x, past.y, wl - 5), RAY_OPTS)
-    if not top.hit then return nil, "no top" end
-    local h = top.hitPos.z - wl
+    local maxLip = height * Surface.MAX_LIP_FRAC * Settings.climbHeightScale()
+    -- The top: 20 past the face, and on a rounded rock (whose edge slopes)
+    -- further in, where it flattens; the first flat enough spot is the lip.
+    -- 20 alone refused nearly every natural rock (2026-12-02: top nz 0.45
+    -- at 20 past the face).
+    local top, h
+    for _, past in ipairs(Surface.LIP_PAST_FACES) do
+        local at = face.hitPos + fwd * past
+        local t = nearby.castRay(util.vector3(at.x, at.y, wl + maxLip + 5),
+            util.vector3(at.x, at.y, wl - 5), RAY_OPTS)
+        if t.hit and not (t.hitNormal and t.hitNormal.z < Surface.MIN_TOP_NZ) then
+            top, h = t, t.hitPos.z - wl
+            break
+        end
+    end
+    if not top then return nil, "no flat top" end
     if h < Surface.MIN_LIP or h > maxLip then return nil, "lip out of range" end
-    if top.hitNormal and top.hitNormal.z < Surface.MIN_TOP_NZ then return nil, "top not flat" end
 
     -- Room to rise out of the water where the swimmer is.
     if nearby.castRay(util.vector3(pos.x, pos.y, wl + Geom.SURFACE_LIFT),
@@ -138,7 +149,8 @@ function Surface.lipAhead()
     if h >= height * VAULT_MIN_FRAC then
         local flat = Geom.flat(fwd) or fwd
         local dest = top.hitPos + flat * TOP_PUSH_IN + util.vector3(0, 0, TOP_LIFT)
-        if not Geom.standable(dest, TOP_HEAD, TOP_FLOOR, TOP_TOL, RAY_OPTS) then
+        if not Geom.standable(dest, Body.height(), TOP_FLOOR, TOP_TOL, RAY_OPTS)
+            or not Geom.bodyClear(dest, RAY_OPTS) then
             return nil, "nowhere to stand on top"
         end
     end

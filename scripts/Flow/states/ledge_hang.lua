@@ -7,6 +7,9 @@ local util = require('openmw.util')
 local camera = require('openmw.camera')
 local nearby = require('openmw.nearby')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
+local Refusal = require('scripts/Flow/core/refusal')
+local Settings = require('scripts/Flow/settings')
+local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
 
 local LedgeHangState = BaseState.new("LedgeHang", {
@@ -14,6 +17,10 @@ local LedgeHangState = BaseState.new("LedgeHang", {
 })
 
 local KICK_RAY_OPTS = { ignore = mwSelf }
+local CLEAR_OPTS = {
+    ignore = mwSelf,
+    collisionType = nearby.COLLISION_TYPE.World + nearby.COLLISION_TYPE.HeightMap + nearby.COLLISION_TYPE.Door,
+}
 
 local LIP_SANITY_RANGE = 300
 -- How far DOWN the camera may look and still count as looking at the ledge,
@@ -44,6 +51,11 @@ local LIP_PROBE_DOWN = 30
 
 local wallNormal = nil
 local timeInState = 0
+-- Dismount: Back held this long with no Jump press lets go (a Jump press
+-- inside the window is the kick, Back + Jump). Long enough that the kick's
+-- usual Back-then-Jump order is not taken as a drop.
+local DISMOUNT_HOLD = 0.25
+local backHeld = 0
 local lip = nil
 local hangPos = nil
 local nextLipCheck = 0
@@ -67,19 +79,76 @@ LedgeHangState.lookingAtLedge = lookingAtLedge
 
 -- payload from Shimmy: { lip, normal, dir }. Otherwise a fresh grab from
 -- SensorExt, gated on reach and aim.
+-- Where the body hangs from `lip`: below it and out from the wall. Checked
+-- for the whole collision box (safety prototype): on a rock, a buttress or
+-- a tapering wall the face below the lip stands proud of it, and the fixed
+-- 35-unit offset put the body inside the rock. Further out first, then
+-- refuse.
+local WALL_OFFSETS = { WALL_OFFSET, WALL_OFFSET + 12, WALL_OFFSET + 24, WALL_OFFSET + 36 }
+-- A lip let go of on purpose (kick, drop) is not caught again at once: the
+-- kick's jump press is still held, or grab-on-tap is on, and Airborne caught
+-- the same lip in the next frames - the kick never left the wall.
+local RELEASE_IGNORE_TIME = 0.8
+local RELEASE_IGNORE_DIST = 80.0
+local releasedLip, releasedAt = nil, -math.huge
+local function release()
+    releasedLip, releasedAt = lip, core.getSimulationTime()
+end
+
+local spotRefusal = Refusal.new(0.35, 40.0)   -- no re-probing a refused lip every frame
+local function hangSpot(lip, normal)
+    if spotRefusal:blocks(lip) then return nil end
+    local indoors = Geom.indoors()
+    -- indoors (no sky): a lip with no standing room over it is a seam of the room's shell
+    if indoors and not (Geom.standingRoomAbove(lip, CLEAR_OPTS) and Geom.insideShell(lip, CLEAR_OPTS)) then
+        spotRefusal:block(lip); return nil
+    end
+    -- The hands must reach the lip without going through anything. In a low
+    -- room the "lip" FLOW found was the top of the ceiling strip at the
+    -- wall: reached from below, through the ceiling.
+    local H = Body.height()
+    -- (aimed 20 over the lip: the lip the sensor reports lies a little past
+    -- the face, on the top, so a line to the lip itself clips the corner)
+    local reachTo = lip + util.vector3(0, 0, 20)
+    if nearby.castRay(mwSelf.position + util.vector3(0, 0, H * 0.9), reachTo, CLEAR_OPTS).hit then
+        spotRefusal:block(lip); return nil
+    end
+    for _, off in ipairs(WALL_OFFSETS) do
+        local p = lip - util.vector3(0, 0, HANG_OFFSET_Z) + (normal * off)
+        if Geom.bodyClear(p, CLEAR_OPTS, nil, mwSelf.position)
+            and (not indoors or Geom.insideShell(p, CLEAR_OPTS)) then
+            return p
+        end
+    end
+    spotRefusal:block(lip)
+    return nil
+end
+
+-- payload from Shimmy: { lip, normal, dir, pos }. Otherwise a fresh grab from
+-- SensorExt, gated on reach and aim.
 function LedgeHangState:canEnter(payload)
     if payload and payload.lip then
         if (payload.lip - mwSelf.position):length() > LIP_SANITY_RANGE then return nil end
-        return { lip = payload.lip, normal = payload.normal, dir = payload.dir or 0 }
+        -- the shimmy step checked its own end spot: hang where it ended
+        local pos = payload.pos or hangSpot(payload.lip, payload.normal or -Geom.forward(mwSelf))
+        if not pos then return nil end
+        return { lip = payload.lip, normal = payload.normal, dir = payload.dir or 0, pos = pos }
     end
 
     local d = SensorExt.data
     if d.interaction ~= "LedgeHang" or not d.targetPos then return nil end
+    if releasedLip and core.getSimulationTime() - releasedAt < RELEASE_IGNORE_TIME
+        and (d.targetPos - releasedLip):length() < RELEASE_IGNORE_DIST then
+        return nil
+    end
     -- The bottom of what the hands can catch: not the hands height, and not the
     -- lower wall-probe height.
     if d.targetPos.z <= mwSelf.position.z + SensorExt.grabFloorHeight() then return nil end
     if not lookingAtLedge() then return nil end
-    return { lip = d.targetPos, normal = d.wallNormal, dir = 0 }
+    local normal = d.wallNormal or -Geom.forward(mwSelf)
+    local pos = hangSpot(d.targetPos, normal)
+    if not pos then return nil end
+    return { lip = d.targetPos, normal = normal, dir = 0, pos = pos }
 end
 
 function LedgeHangState:enter(plan, prevName)
@@ -88,12 +157,13 @@ function LedgeHangState:enter(plan, prevName)
     -- Restarting the cooldown here dropped a press made within 0.3 s of a
     -- shimmy step finishing, silently.
     timeInState = (prevName == "Shimmy") and CLIMB_COOLDOWN or 0
+    backHeld = 0
     lip = plan.lip
     lastDir = plan.dir
     wallNormal = plan.normal or -Geom.forward(mwSelf)
     nextLipCheck = SNAP_GRACE
 
-    hangPos = lip - util.vector3(0, 0, HANG_OFFSET_Z) + (wallNormal * WALL_OFFSET)
+    hangPos = plan.pos
     local lookDir = -wallNormal
     snapTo(hangPos, util.transform.rotateZ(math.atan2(lookDir.x, lookDir.y)))
 end
@@ -125,9 +195,6 @@ function LedgeHangState:update(dt, syncData, inputData)
     local lateral = math.abs(lateralInput) > 0.1
     local dir = (lateralInput > 0) and 1 or -1
 
-    -- Discrete actions take a fresh PRESS. The grab itself is made with jump
-    -- held, so reading held jump here chained grab -> Shimmy -> WallBoost, or
-    -- grab -> Mantle 0.3s later, without the player asking for either.
     if inputData.jumpPressed then
         if inputData.moveVector.y < 0 then
             local forward = Geom.forward(mwSelf)
@@ -137,12 +204,14 @@ function LedgeHangState:update(dt, syncData, inputData)
             local turnSign = (lastDir < 0) and -1 or 1
             local awayRot = util.transform.rotateZ(mwSelf.rotation:getYaw() + (turnSign * math.pi * 0.5))
 
-            if res.hit then
-                snapTo(mwSelf.position + (-forward * (KICK_FORCE_BACK * 0.15)) + util.vector3(0, 0, 20), awayRot)
+            local kickTo = mwSelf.position + (-forward * (KICK_FORCE_BACK * 0.15)) + util.vector3(0, 0, 20)
+            if res.hit and Geom.bodyClear(kickTo, CLEAR_OPTS, nil, mwSelf.position) then
+                snapTo(kickTo, awayRot)
             else
                 -- Nothing to push off, but still turn to face the fall.
                 snapTo(mwSelf.position, awayRot)
             end
+            release()
             return "Airborne"
         end
 
@@ -159,8 +228,16 @@ function LedgeHangState:update(dt, syncData, inputData)
         return "Shimmy", { lip = lip, normal = wallNormal, dir = dir }
     end
 
-    if inputData.crouch then
-        snapTo(mwSelf.position + (-Geom.forward(mwSelf) * 20))
+    -- Back on its own: let go (setting "Back Lets Go of a Ledge")
+    if inputData.moveVector.y < 0 and not lateral then
+        backHeld = backHeld + dt
+    else
+        backHeld = 0
+    end
+    if inputData.crouch or (backHeld >= DISMOUNT_HOLD and Settings.backDismount()) then
+        local dropTo = mwSelf.position + (-Geom.forward(mwSelf) * 20)
+        if Geom.bodyClear(dropTo, CLEAR_OPTS, nil, mwSelf.position) then snapTo(dropTo) end
+        release()
         return "Airborne"
     end
 end

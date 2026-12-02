@@ -95,6 +95,13 @@ function VaultState:canEnter()
                           PROFILE_RAY_OPTS) then
         refusal:block(rawLandPos); return nil
     end
+    -- the whole body where it lands (safety prototype)
+    if not Geom.bodyClear(rawLandPos + util.vector3(0, 0, AIR_DROP_HEIGHT), PROFILE_RAY_OPTS) then
+        refusal:block(rawLandPos); return nil
+    end
+    if Geom.indoors() and not Geom.insideShell(rawLandPos + util.vector3(0, 0, AIR_DROP_HEIGHT), PROFILE_RAY_OPTS) then
+        refusal:block(rawLandPos); return nil
+    end
 
     return {
         startPos = startPos,

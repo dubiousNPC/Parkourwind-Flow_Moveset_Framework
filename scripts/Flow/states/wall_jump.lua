@@ -50,10 +50,7 @@ local WallJumpState = BaseState.new("WallJump", {
     overrides = "movement", teleports = true, anim = "oneshot",
 })
 
--- Contact: the wall within reach of the body, at waist and chest height. The
--- reach is from the COLLISION box (Body.collisionHalfWidth, about 29), not
--- the drawn one (about 20): a body touching a wall at an angle touches it with
--- a corner of the box, and was refused as "no wall" (v0.88).
+-- Contact: the wall within reach of the body, at waist and chest height.
 local CONTACT_FRACS = { 0.45, 0.75 }
 local CONTACT_MARGIN = 26          -- beyond the body's half-width
 -- The stand-off: the collision box this far off the face while braced.
@@ -69,9 +66,7 @@ local WALL_RAY_OPTS = {
 }
 local RAY_OPTS = { ignore = mwSelf }
 
--- The ledge above: past a hang's reach (its band ceiling) and within about
--- one more body height. A featureless wall has no lip and is refused, or
--- repeated presses would climb it.
+-- The ledge above
 local LIP_ABOVE_REACH = 1.0        -- body heights above the hang ceiling
 local LIP_DEPTH = 14               -- into the top, past the wall face
 local LIP_MIN_UP_NZ = 0.7
@@ -83,9 +78,7 @@ local LOOK_UP_SLOPE = 0.14
 -- Above the head, room for the jump.
 local HEADROOM = 110
 
--- Timing. pwwalljump1 is 0.333 s. In the engine the feet are reported down
--- a frame or two after the brace lets go (a teleported actor is never on the
--- ground), and the jump leaves the pad a frame or two after the press.
+-- Timing. pwwalljump1 is 0.333 s.
 local BRACE_LIMIT = 0.45           -- the most the controls are ever held
 local BRACE_HOLD = 0.10            -- the body held still on the pad: kills the
                                    -- rise or fall the press came in with
@@ -94,14 +87,9 @@ local PRESS_FALLBACK = 0.12        -- after the hold: press even if the engine
 local LIFT_RISE = 6                -- feet this far above the pad: in the air
 local COOLDOWN = 0.6
 
--- A brief Acrobatics boost for the second jump: the engine's jump height
--- rises with Acrobatics. Removed shortly after lift-off.
 local ACROBATICS_BONUS = 60
 local BOOST_AFTER_LIFT = 0.30
 
--- Once per jump: spent on launch, re-armed by the next confirmed landing
--- (EngineSync.data.landings). Re-arming on Airborne:enter would allow an
--- unlimited climb, since WallJump exits back into Airborne.
 local spentAtLanding = nil
 local lastLaunch = -math.huge
 
@@ -170,11 +158,6 @@ local function refuse(why)
     return nil
 end
 
--- Where to hold the body: its collision box STANDOFF off the nearest part of
--- the wall at any of the body's heights, moved straight out along the wall's
--- normal and no further back than the room behind allows. The facing is left
--- alone: turning the body would turn a first-person view with it. Returns the
--- position and how far it moved.
 local function braceSpot(normal)
     local pos = mwSelf.position
     local out = Geom.flat(normal)
@@ -218,9 +201,6 @@ function WallJumpState:canEnter(payload, from)
     return { normal = normal, lip = lip }
 end
 
--- A botched wall jump still jumps (a failed check never blocks a move), but
--- without the boost and without reaching for the ledge: the kick slips, and
--- Airborne lands it as a stumble.
 WallJumpState.lastOk = true
 
 function WallJumpState:enter(plan)
@@ -235,10 +215,6 @@ function WallJumpState:enter(plan)
     Anim.setVariant("brace")
     setBoost(WallJumpState.lastOk)
     boostLeft = 0
-    -- The body held still for a moment at the stand-off spot (the brace
-    -- teleports it there each frame, which also kills the rise or fall the
-    -- press came in with), and the pad placed under THAT spot, PAD_DROP below
-    -- the feet.
     local spot, moved = braceSpot(plan.normal)
     WallJumpState.lastStandoff = { moved = moved }
     core.sendGlobalEvent('FLOW_Brace_Start', { actor = mwSelf, duration = BRACE_HOLD,
@@ -254,9 +230,6 @@ local function liftOff()
 end
 
 function WallJumpState:exit()
-    -- Spent again on the way out: the feet on the pad can count as a landing
-    -- (EngineSync confirms one after a moment on the ground), which would
-    -- re-arm the jump it was standing on.
     spentAtLanding = EngineSync.data.landings
     mwSelf.controls.jump = false
     core.sendGlobalEvent('FLOW_Move_Cancel', { actor = mwSelf })
@@ -270,8 +243,6 @@ function WallJumpState:exit()
     phase = nil
 end
 
--- Called by main.lua every frame: ends the post-lift boost on time, in
--- whatever state the player is by then.
 function WallJumpState.tick(dt)
     if WallJumpState.boostTimer then
         WallJumpState.boostTimer = WallJumpState.boostTimer - dt
@@ -289,11 +260,8 @@ function WallJumpState:update(dt, syncData, inputData)
     mwSelf.controls.sideMovement = 0
 
     if phase == "contact" then
-        -- Jump held up the whole time, so the press below is a fresh one
         mwSelf.controls.jump = false
         if timeInState >= BRACE_HOLD then
-            -- still: let go of the hold, so the feet settle on the pad and the
-            -- jump is free to rise
             core.sendGlobalEvent('FLOW_Move_Cancel', { actor = mwSelf })
             padTop = mwSelf.position.z
             phase = "settle"
