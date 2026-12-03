@@ -15,6 +15,8 @@ local BaseState = require('scripts/Flow/states/base_state')
 local SkillCheck = require('scripts/Flow/core/skill_check')
 local Anim = require('scripts/Flow/playerAnim')
 local Geom = require('scripts/Flow/core/geom')
+local Sfx = require('scripts/Flow/core/sfx')
+local StateManager = require('scripts/Flow/core/state_manager')
 
 -- Same traits as LedgeHang, so a step costs no Levitate or override churn.
 local ShimmyState = BaseState.new("Shimmy", {
@@ -106,6 +108,7 @@ function ShimmyState:update(dt, syncData, inputData)
     end
 
     if inputData.crouch then
+        Sfx.play("dismount")
         return "Airborne"
     end
 
@@ -121,7 +124,10 @@ function ShimmyState:update(dt, syncData, inputData)
             })
         end
         if climbQueued then
-            return "Mantle", { ledge = step.lip, vouched = true }
+            -- the climb pressed for during the step: refused, it is heard
+            -- (Denied Move Sound) and the hang goes on
+            if StateManager.setState("Mantle", { ledge = step.lip, vouched = true }) then return end
+            Sfx.deny()
         end
         return "LedgeHang", { lip = step.lip, normal = step.normal, dir = step.dir, pos = step.endPos }
     end

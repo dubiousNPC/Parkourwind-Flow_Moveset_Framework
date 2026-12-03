@@ -10,6 +10,7 @@ local BaseState = require('scripts/Flow/states/base_state')
 local types = require('openmw.types')
 local mwSelf = require('openmw.self')
 local Owned = require('scripts/Flow/core/owned')
+local CamTilt = require('scripts/Flow/core/cam_tilt')
 
 -- The movement override is load-bearing: it suppresses jump and lets the state
 -- drive forward motion itself.
@@ -40,10 +41,12 @@ local timeInState = 0
 
 function RollState:enter()
     timeInState = 0
+    CamTilt.start("roll", ROLL_DURATION)
 end
 
 function RollState:exit()
     RollState.setBuff(false)
+    CamTilt.stop()
 end
 
 function RollState:update(dt, syncData, inputData)

@@ -79,6 +79,24 @@ I.Settings.registerGroup({
     permanentStorage = false,
     settings = {
         {
+            key = "grabOnTap",
+            name = "Automatic Mantling",
+            description = "On: a jump you started keeps reaching for ledges for the whole flight while you hold forward. Off: only while jump is held, as before.",
+            default = true, renderer = "checkbox"
+        },
+        {
+            key = "needMovement",
+            name = "Vault and Mantle Need Movement",
+            description = "On: Vault and Mantle only start while you are moving (any direction but back). Jumping on the spot in front of a wall is just a jump.",
+            default = true, renderer = "checkbox"
+        },
+        {
+            key = "backDismount",
+            name = "Back Lets Go of a Ledge",
+            description = "On: holding [Back] lets go and drops from a Ledge Hang. Back with a quick Jump press still kicks off the wall. Sneak drops as well, either way.",
+            default = true, renderer = "checkbox"
+        },
+        {
             key = "stateVault",
             name = "Vault",
             description = "Hurdling knee-to-waist-height obstacles. Turning this and Mantle off also stops the forward obstacle scan.",
@@ -97,21 +115,9 @@ I.Settings.registerGroup({
             default = true, renderer = "checkbox"
         },
         {
-            key = "grabOnTap",
-            name = "Automatic Mantling",
-            description = "On: a jump you started keeps reaching for ledges for the whole flight while you hold forward. Off: only while jump is held, as before.",
-            default = true, renderer = "checkbox"
-        },
-        {
-            key = "backDismount",
-            name = "Back Lets Go of a Ledge",
-            description = "On: holding Back (S, or the stick pulled back) lets go and drops from a Ledge Hang. Back with a quick Jump press still kicks off the wall. Sneak drops as well, either way.",
-            default = true, renderer = "checkbox"
-        },
-        {
             key = "stateWallJump",
             name = "Wall Jump",
-            description = "Mid-air timed jump against a wall. Then a Ledge Hang or Mantle can catch the higher ledge. A hard skill check. Once per jump.",
+            description = "Mid-air timed jump against a wall. Then a Ledge Hang or Mantle can catch the higher ledge. Hold forward into the wall (or look up at it). The dearest and riskiest move. Once per jump.",
             default = true, renderer = "checkbox"
         },
         {
@@ -158,22 +164,28 @@ I.Settings.registerGroup({
     settings = {
         {
             key = "skillChecks",
-            name = "Skill Checks",
-            description = "Measure Acrobatics, Agility and remaining fatigue against each move (a fixed threshold, not a dice roll). A failed check never blocks the move, instead the landing becomes a stumble. Ledge Hang, Landing Roll, Ladder Climb and Skydive are never checked.",
+            name = "Stumbles",
+            description = "A move can end in a stumble, a critical failure. The chance is small on a full fatigue bar and rises steeply as it empties; good Luck lowers it, carrying weight raises it. Wall Jump is the riskiest, Shimmy the safest. Ledge Hang, Landing Roll, Ladder Climb and Skydive never stumble.",
             default = true, renderer = "checkbox"
         },
         numberSetting({
             key = "skillDifficulty",
-            name = "Skill Check Threshold",
-            description = "Scales every move's difficulty. 0.5 is half as demanding, 2.0 twice. At 0 every check passes.",
+            name = "Stumble Chance",
+            description = "Scales the chance of a stumble, and how hard a long fall is to land. 0 never stumbles.",
             default = 1.0, min = 0.0, max = 3.0, step = 0.05
         }),
         numberSetting({
             key = "staminaScale",
             name = "Fatigue Cost",
-            description = "Scales the fatigue every move spends; carrying more raises it, up to double at full encumbrance. 0 stops the spending. Fatigue is never a gate on its own - an empty bar lowers the skill check, it does not take the move away.",
+            description = "Scales the fatigue every move takes. Acrobatics sets the cost (Agility counts half): it halves from Acrobatics 50 to 100. Carrying weight raises it, up to double at full encumbrance. 0 makes every move free.",
             default = 1.0, min = 0.0, max = 3.0, step = 0.05
         }),
+        {
+            key = "lowStaminaDenies",
+            name = "Low Stamina Denies Maneuvers",
+            description = "On: a move you have not got the fatigue for does not happen. Off: it happens anyway, emptying the bar, and low fatigue only makes a stumble likelier (never certain).",
+            default = false, renderer = "checkbox"
+        },
         numberSetting({
             key = "skydiveWindup",
             name = "Skydive Windup (seconds)",
@@ -210,6 +222,42 @@ I.Settings.registerGroup({
             description = "How much clear air there must be below you, in game units, before a fall turns into a skydive.",
             default = 1200, min = 600, max = 3000, step = 50, integer = true
         }),
+    }
+})
+
+local FEEL_KEY = SETTINGS_KEY .. "Feel"
+
+I.Settings.registerGroup({
+    key = FEEL_KEY,
+    page = MOD_ID,
+    l10n = MOD_ID,
+    name = "SettingsFLOW_AMF_Feel",
+    permanentStorage = false,
+    settings = {
+        {
+            key = "soundEnabled",
+            name = "Move Sounds",
+            description = "A sound for each move: vault, mantle, roll, wall jump, each hand on a ledge, letting go, and a stumble's fall.",
+            default = true, renderer = "checkbox"
+        },
+        numberSetting({
+            key = "soundVolume",
+            name = "Move Sound Volume",
+            description = "Volume of the move sounds, on top of the game's effects volume.",
+            default = 0.8, min = 0.0, max = 1.0, step = 0.05
+        }),
+        {
+            key = "soundDeny",
+            name = "Denied Move Sound",
+            description = "Plays a sound when a climb up from a ledge hang is refused.",
+            default = false, renderer = "checkbox"
+        },
+        {
+            key = "cameraTilt",
+            name = "Camera Tilt",
+            description = "First person only.",
+            default = true, renderer = "checkbox"
+        },
     }
 })
 
@@ -252,6 +300,21 @@ local function reachValue(key, default, lo, hi)
         if type(v) ~= "number" then v = default end
         v = math.min(hi, math.max(lo, v))
         reachCache[key] = v
+    end
+    return v
+end
+
+local feelSection = storage.playerSection(FEEL_KEY)
+local feelCache = {}
+feelSection:subscribe(async:callback(function()
+    feelCache = {}
+end))
+local function feel(key, default)
+    local v = feelCache[key]
+    if v == nil then
+        v = feelSection:get(key)
+        if v == nil or type(v) ~= type(default) then v = default end
+        feelCache[key] = v
     end
     return v
 end
@@ -311,6 +374,16 @@ return {
         return v
     end,
 
+    needMovement = function()
+        local v = stateCache.needMovement
+        if v == nil then
+            v = statesSection:get("needMovement")
+            if v == nil then v = true end
+            stateCache.needMovement = v
+        end
+        return v
+    end,
+
     grabOnTap = function()
         local v = stateCache.grabOnTap
         if v == nil then
@@ -324,6 +397,7 @@ return {
     skillChecks = function() return challenge("skillChecks", true) end,
     skillDifficulty = function() return challenge("skillDifficulty", 1.0) end,
     staminaScale = function() return challenge("staminaScale", 1.0) end,
+    lowStaminaDenies = function() return challenge("lowStaminaDenies", false) end,
     skydiveWindup = function() return challenge("skydiveWindup", 3.0) end,
 
     -- Distances (multipliers, and a height in units)
@@ -331,6 +405,12 @@ return {
     climbHeightScale = function() return reachValue("climbHeightScale", 1.0, 0.85, 1.15) end,
     skydiveMinHeight = function() return reachValue("skydiveMinHeight", 1200, 600, 3000) end,
     REACH_SCALE_MAX = 1.5,
+
+    -- Sound and camera
+    soundEnabled = function() return feel("soundEnabled", true) end,
+    soundVolume = function() return math.min(1, math.max(0, feel("soundVolume", 0.8))) end,
+    soundDeny = function() return feel("soundDeny", false) end,
+    cameraTilt = function() return feel("cameraTilt", true) end,
 
     stateEnabled = stateEnabled,
 }

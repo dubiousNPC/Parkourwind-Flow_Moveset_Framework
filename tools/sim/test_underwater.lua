@@ -43,7 +43,7 @@ check("floating swimmer -> Underwater", M.state() == "Underwater", M.state())
 local w = I.Flow.getWater()
 check("I.Flow.getWater: swimming, at the surface, depth ~125", w.swimming and w.atSurface and math.abs(w.depth - 125) < 5,
     string.format("swim=%s surf=%s depth=%s", tostring(w.swimming), tostring(w.atSurface), tostring(w.depth)))
-check("I.Flow version 2", I.Flow.version == 2, I.Flow.version)
+check("I.Flow version 3", I.Flow.version == 3, I.Flow.version)
 
 print("[2] no Roll and no skydive in the water")
 sea(nil)

@@ -159,9 +159,18 @@ pre['openmw.util'] = function() return util end
 pre['openmw.self'] = function() return player end
 pre['openmw.async'] = function() return { callback = function(_, f) return f end } end
 pre['openmw.vfs'] = function() return { fileExists = function() return false end } end
+-- Move sounds: recorded, not played.
+M.sounds = {}
+pre['openmw.ambient'] = function() return {
+    playSoundFile = function(file, opts) M.sounds[#M.sounds + 1] = { file = file, volume = opts and opts.volume } end,
+} end
+M.cameraMode = 0   -- FirstPerson
+M.extraPitch, M.extraRoll = 0, 0
 pre['openmw.camera'] = function() return {
+    MODE = { Static = 4, FirstPerson = 0, ThirdPerson = 2, Vanity = 3, Preview = 1 },
+    getMode = function() return M.cameraMode end,
     getPosition = function() return player.position + v3(0, 0, 110) end,
-    setExtraPitch = function() end, setExtraRoll = function() end,
+    setExtraPitch = function(v) M.extraPitch = v end, setExtraRoll = function(v) M.extraRoll = v end,
     -- the view direction at the screen centre: the player's yaw and M.pitch
     viewportToWorldVector = function()
         local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
@@ -227,7 +236,8 @@ pre['openmw.core'] = function() return {
     -- Morrowind.esm values for what FLOW reads
     getGMST = function(k) return ({ fFallDamageDistanceMin = 400 })[k] end,
 } end
-M.settings = {}
+-- needMovement off: the older sims climb from a standstill (test_moves turns it on)
+M.settings = { needMovement = false }
 local subscribers = {}
 function M.setSetting(k, v)
     M.settings[k] = v
@@ -334,6 +344,8 @@ pre['openmw.types'] = function() return {
         isSwimming = function() return swimming() end,
         getEncumbrance = function() return M.encumbrance or 0 end,
         getCapacity = function() return 100 end,
+        -- the engine's desired movement speed: moving unless a test stands still
+        getCurrentSpeed = function() return M.speed or 200 end,
         activeEffects = activeEffects,
         stats = {
             dynamic = {
@@ -403,6 +415,8 @@ M.backend = loadfileOr("scripts/Flow/global/flow_amf_backend.lua")
 M.SM = require('scripts/Flow/core/state_manager')
 M.Sensor = require('scripts/Flow/core/sensor')
 M.SkillCheck = require('scripts/Flow/core/skill_check')
+-- the stumble roll: never a stumble unless a test sets M.roll
+M.SkillCheck.random = function() return M.roll or 0.999 end
 
 function M.state() return M.SM.getActiveStateName() end
 

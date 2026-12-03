@@ -160,7 +160,14 @@ M.run(2)
 print("[8] refusals")
 wallJumpSetup(300, 0)
 press()
-check("level camera: refused", M.state() == "Airborne" and WJ.lastRefusal == "not looking up", WJ.lastRefusal)
+check("level camera, no forward: refused", M.state() == "Airborne" and WJ.lastRefusal == "not pressing into the wall", WJ.lastRefusal)
+-- third person: forward into the wall is enough, whatever the camera does
+wallJumpSetup(300, 0)
+M.pressed.MoveForward = true
+press()
+check("level camera, forward held: WallJump", M.state() == "WallJump", M.state() .. " / " .. WJ.lastRefusal)
+M.pressed = {}
+M.run(3)
 wallJumpSetup(2000)
 press()
 check("featureless wall: refused", M.state() == "Airborne" and WJ.lastRefusal == "no ledge above a hang's reach", WJ.lastRefusal)
@@ -213,8 +220,9 @@ check("boost removed", M.stats.acrobatics.modifier == acro0, M.stats.acrobatics.
 M.run(3)
 
 print("[11] a botched wall jump slips")
-M.setSetting('skillChecks', nil)  -- on; Acrobatics 30, Agility 40 cannot pass 70
+M.setSetting('skillChecks', nil)  -- on; the roll comes up a stumble
 M.SkillCheck.clearBotch()
+M.roll = 0
 wallJumpSetup(300)
 M.pressed.MoveForward = true
 press()
@@ -223,6 +231,7 @@ check("no boost", M.stats.acrobatics.modifier == acro0, M.stats.acrobatics.modif
 check("no grab on the way up", not runUntil("LedgeHang", 1.5), M.state())
 check("lands as a Stumble", runUntil("Stumble", 3), M.state())
 M.pressed = {}
+M.roll = nil
 M.run(3)
 
 print("[12] a load removes saved pads")
@@ -244,6 +253,7 @@ local half = Body.collisionHalfWidth()
 check("the collision half-width, not the drawn one (" .. string.format("%.1f", half) .. ")", half > 28 and half < 31, half)
 local function standoffAt(y0, behind)
     M.reset(v3(0, y0, 0), 0)
+    M.stats.fatigue.current = M.stats.fatigue.base   -- rested: the stand-off, not the fatigue gate
     M.run(1)
     WJ.reset()
     M.box("wall", -300, 40, 0, 300, 400, 300)
@@ -284,7 +294,7 @@ check("forward is zeroed while braced, though W is held", M.state() ~= "WallJump
 M.pressed = {}
 M.run(2)
 local st2, y2 = standoffAt(15, -20)
-check("a wall behind: moved back only as far as it allows", st2 == "WallJump" and y2 <= 15 and (y2 - half) >= -20 - 0.5, y2)
+check("a wall behind: moved back only as far as it allows", st2 == "WallJump" and y2 <= 15 and (y2 - half) >= -20 - 0.5, st2 .. " " .. y2 .. " / " .. WJ.lastRefusal .. " fatigue " .. M.stats.fatigue.current)
 M.run(2)
 WJ.reset()
 

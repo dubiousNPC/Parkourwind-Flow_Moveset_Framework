@@ -11,6 +11,11 @@ local Refusal = require('scripts/Flow/core/refusal')
 local Settings = require('scripts/Flow/settings')
 local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
+local Sfx = require('scripts/Flow/core/sfx')
+local StateManager = require('scripts/Flow/core/state_manager')
+local InputManager = require('scripts/Flow/core/input')
+local EngineSync = require('scripts/Flow/core/engine_sync')
+local MantleState = require('scripts/Flow/states/mantle')
 
 local LedgeHangState = BaseState.new("LedgeHang", {
     overrides = "all", suspend = true, anim = "loop",
@@ -124,6 +129,19 @@ local function hangSpot(lip, normal)
     return nil
 end
 
+-- The look-ahead is the Mantle's full destination check (some 10-50 rays):
+-- one answer per lip for a moment, not one per frame of the rise.
+local CLIMB_CACHE_TIME, CLIMB_CACHE_DIST = 0.25, 20.0
+local cachedLip, cachedAt, cachedOk = nil, -math.huge, false
+local function climbableCached(lipPos, from)
+    local now = core.getSimulationTime()
+    if cachedLip and now - cachedAt < CLIMB_CACHE_TIME and (lipPos - cachedLip):length() < CLIMB_CACHE_DIST then
+        return cachedOk
+    end
+    cachedLip, cachedAt, cachedOk = lipPos, now, MantleState.climbableFrom(lipPos, from)
+    return cachedOk
+end
+
 -- payload from Shimmy: { lip, normal, dir, pos }. Otherwise a fresh grab from
 -- SensorExt, gated on reach and aim.
 function LedgeHangState:canEnter(payload)
@@ -148,6 +166,12 @@ function LedgeHangState:canEnter(payload)
     local normal = d.wallNormal or -Geom.forward(mwSelf)
     local pos = hangSpot(d.targetPos, normal)
     if not pos then return nil end
+    -- On the way up, a lip that could not be climbed from the hang is left for
+    -- now: the jump goes on, and Vault and Mantle (tried first, every frame)
+    -- may still take the same spot from higher up. Ledge Hang on used to
+    -- catch it first and then refuse the climb, where Ledge Hang off climbed.
+    -- Falling, it is caught anyway: there is nothing left to wait for.
+    if (EngineSync.data.verticalVelocity or 0) > 0 and not climbableCached(d.targetPos, pos) then return nil end
     return { lip = d.targetPos, normal = normal, dir = 0, pos = pos }
 end
 
@@ -211,6 +235,7 @@ function LedgeHangState:update(dt, syncData, inputData)
                 -- Nothing to push off, but still turn to face the fall.
                 snapTo(mwSelf.position, awayRot)
             end
+            Sfx.play("walljump")
             release()
             return "Airborne"
         end
@@ -219,8 +244,12 @@ function LedgeHangState:update(dt, syncData, inputData)
             return "WallBoost", { normal = wallNormal, dir = dir }
         end
 
+        -- the climb up, pressed for: a refusal (no room over the top, or too
+        -- tired) is the one the deny sound is for
         if timeInState > CLIMB_COOLDOWN then
-            return "Mantle", { ledge = lip, vouched = true }
+            if StateManager.setState("Mantle", { ledge = lip, vouched = true }) then return end
+            Sfx.denyPress(InputManager.lastJumpPress)
+            return
         end
     end
 
@@ -237,6 +266,7 @@ function LedgeHangState:update(dt, syncData, inputData)
     if inputData.crouch or (backHeld >= DISMOUNT_HOLD and Settings.backDismount()) then
         local dropTo = mwSelf.position + (-Geom.forward(mwSelf) * 20)
         if Geom.bodyClear(dropTo, CLEAR_OPTS, nil, mwSelf.position) then snapTo(dropTo) end
+        Sfx.play("dismount")
         release()
         return "Airborne"
     end

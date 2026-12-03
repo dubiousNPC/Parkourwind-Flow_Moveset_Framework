@@ -45,6 +45,7 @@ local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
 local EngineSync = require('scripts/Flow/core/engine_sync')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
+local InputManager = require('scripts/Flow/core/input')
 
 local WallJumpState = BaseState.new("WallJump", {
     overrides = "movement", teleports = true, anim = "oneshot",
@@ -72,7 +73,7 @@ local LIP_DEPTH = 14               -- into the top, past the wall face
 local LIP_MIN_UP_NZ = 0.7
 local LIP_HEADROOM = 70            -- clear space above the lip
 
--- The camera must look up: about 8 degrees or more.
+-- Or the camera looks up: about 8 degrees or more.
 local LOOK_UP_SLOPE = 0.14
 
 -- Above the head, room for the jump.
@@ -193,7 +194,11 @@ function WallJumpState:canEnter(payload, from)
     if core.getSimulationTime() - lastLaunch < COOLDOWN then return refuse("cooldown") end
     local wallPos, normal = wallContact()
     if not wallPos then return refuse("no wall at the body") end
-    if not lookingUp() then return refuse("not looking up") end
+    -- into the wall: forward held, or (first person) looking up at it. Third
+    -- person used to need the camera pitched up too, which fought the camera
+    if not (InputManager.intents.moveVector.y > 0 or lookingUp()) then
+        return refuse("not pressing into the wall")
+    end
     local lip = lipAbove(wallPos, normal)
     if not lip then return refuse("no ledge above a hang's reach") end
     if not headroom() then return refuse("no headroom") end

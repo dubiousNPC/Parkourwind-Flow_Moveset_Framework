@@ -10,6 +10,8 @@ local nearby = require('openmw.nearby')
 local Sensor = require('scripts/Flow/core/sensor')
 local Geom = require('scripts/Flow/core/geom')
 local Refusal = require('scripts/Flow/core/refusal')
+local CamTilt = require('scripts/Flow/core/cam_tilt')
+local Moving = require('scripts/Flow/core/moving')
 
 local VaultState = BaseState.new("Vault", {
     overrides = "all", teleports = true, anim = "oneshot",
@@ -54,6 +56,7 @@ local estimatedDuration = 0.5
 function VaultState:canEnter()
     local rawLandPos = Sensor.data.targetPos
     if Sensor.data.interaction ~= "Vault" or not rawLandPos then return nil end
+    if not Moving.ok() then return nil end
     if refusal:blocks(rawLandPos) then return nil end
 
     local startPos = mwSelf.position
@@ -116,6 +119,7 @@ function VaultState:enter(plan)
     SkillCheck.attempt("Vault")
     estimatedDuration = plan.duration
     timeInState = 0
+    CamTilt.start("vault", plan.duration)
     core.sendGlobalEvent('FLOW_Vault_Start', {
         actor = mwSelf,
         startPos = plan.startPos,
@@ -127,6 +131,7 @@ end
 
 function VaultState:exit()
     core.sendGlobalEvent('FLOW_Vault_Cancel', { actor = mwSelf })
+    CamTilt.stop()
 end
 
 function VaultState:update(dt, syncData, inputData)

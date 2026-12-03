@@ -8,6 +8,8 @@ local Anim = require('scripts/Flow/playerAnim')
 local Settings = require('scripts/Flow/settings')
 local Owned = require('scripts/Flow/core/owned')
 local EngineSync = require('scripts/Flow/core/engine_sync')
+local Sfx = require('scripts/Flow/core/sfx')
+local SkillCheck = require('scripts/Flow/core/skill_check')
 local mwSelf = require('openmw.self')
 local types = require('openmw.types')
 
@@ -148,12 +150,25 @@ function StateManager.setState(nextStateName, payload)
             return false
         end
     end
+    -- Too tired for it ("Low Stamina Denies Maneuvers" on): refused, like a
+    -- move with nowhere to go. Checked after canEnter, so it is only ever
+    -- "too tired", never "nothing there". (The deny sound is the hang's own:
+    -- states/ledge_hang.lua.)
+    if not SkillCheck.affordable(nextStateName) then
+        local msg = nextStateName .. " refused from " .. prevName .. ": too tired"
+        if msg ~= lastRefusal then
+            lastRefusal = msg
+            debugPrint("[FLOW:FSM] " .. msg, ui.CONSOLE_COLOR.Error)
+        end
+        return false
+    end
     lastRefusal = nil
 
     if prev then prev:exit(nextStateName) end
     StateManager.activeState = nextState
     applyTraits(nextState.traits)
     nextState:enter(plan, prevName)
+    Sfx.onEnter(nextStateName, prevName, plan)
 
     Anim.onStateChange(nextStateName, prevName, nextState.traits.anim)
 

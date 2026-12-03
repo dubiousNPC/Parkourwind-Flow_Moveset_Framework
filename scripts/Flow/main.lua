@@ -27,6 +27,9 @@ local StumbleState = require('scripts/Flow/states/stumble')
 local UnderwaterState = require('scripts/Flow/states/underwater')
 local Surface = require('scripts/Flow/core/surface')
 local Safety = require('scripts/Flow/core/safety')
+local CamTilt = require('scripts/Flow/core/cam_tilt')
+local Sfx = require('scripts/Flow/core/sfx')
+local SkillCheck = require('scripts/Flow/core/skill_check')
 
 local REGISTERED_STATES = {
     IdleState,
@@ -188,6 +191,7 @@ local function onUpdate(dt)
     InputManager.update()
     runSensors(dt, StateManager.getActiveState(), InputManager.intents, debugOn)
     StateManager.update(dt, EngineSync.data, InputManager.intents)
+    CamTilt.tick(dt)
     Surface.tick(dt, InputManager.intents)
     Safety.tick(dt, StateManager.getActiveStateName())
 
@@ -208,7 +212,7 @@ end
 return {
     interfaceName = "Flow",
     interface = {
-        version = 2,
+        version = 3,
         yield = yield,
         resume = resume,
         isYielded = isYielded,
@@ -216,6 +220,8 @@ return {
         handsBusy = function() return StateManager.handsBusy() end,
         getWallJumpRefusal = function() return WallJumpState.lastRefusal end,
         getWallJumpOk = function() return WallJumpState.lastOk end,
+        getLastSound = function() return Sfx.last end,
+        getLastAttempt = function() return SkillCheck.last end,
         getWater = function()
             return {
                 swimming = Surface.swimming(),

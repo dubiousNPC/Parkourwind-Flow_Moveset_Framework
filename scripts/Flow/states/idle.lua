@@ -8,8 +8,8 @@ local FallPlan = require('scripts/Flow/core/fall_plan')
 
 local IdleState = BaseState.new("Idle", { sensors = { forward = true } })
 
--- Lowest first; each target's canEnter decides. No fatigue gate here: an empty
--- bar lowers the skill check, it never takes the move away (skill_check.lua).
+-- Lowest first; each target's canEnter decides, then the state manager's
+-- fatigue gate (skill_check.lua: a move the player cannot pay for is refused).
 local JUMP_RUNGS = { "Vault", "Mantle" }
 
 -- Safety net: a botch that never reached a Stumble must not survive into

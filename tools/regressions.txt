@@ -152,11 +152,6 @@ why: a landing counts only after the feet have been down for GROUND_CONFIRM. A s
 needs: GROUND_CONFIRM
 needs: landings
 
-file: scripts/Flow/states/experimental/wall_jump.lua
-why: Levitate is held for the duration of the hop. The hop drives Z absolutely while engine gravity keeps accumulating, so without it the actor drops at full accumulated speed the instant the hop ends - the "sudden teleport" feel.
-needs: LEVITATE_MAG
-needs: BRACE_DURATION
-
 file: scripts/Flow/playerAnim.lua
 why: verifyGroups probes the text KEYS as well as the group. A group that exists but whose named start key does not is unplayable and silent, which is how a bad key survived a release.
 needs: getTextKeyTime
@@ -234,32 +229,30 @@ needs: not-present pcall
 needs: I.Settings.registerPage({
 
 file: scripts/Flow/core/skill_check.lua
-why: a failed check NEVER blocks a move. Refusal and the Vault/Mantle half-speed both made the whole moveset feel unresponsive - and the half-speed doubled a state's movement override as well as its clip. The penalty is a botch: the move happens, then the landing is a stumble.
+why: a stumble NEVER blocks a move. The roll is made after the move is paid for and has started; the move happens, then the landing is a stumble. (v0.8x refusal and the Vault/Mantle half-speed both made the moveset feel unresponsive, and the half-speed doubled a state's movement override as well as its clip.) Since v1.3 the one refusal is fatigue, below.
 needs: EXEMPT = { LedgeHang = true, Roll = true, Ladder = true, Skydive = true }
-needs: not-present refused
-needs: not-present affordable
+needs: SkillCheck.spend(moveName)
+needs: if roll >= chance then return true end
 
 file: scripts/Flow/core/skill_check.lua
-why: there is no separate fatigue affordability gate. One existed ahead of the Settings.skillChecks() test, so turning skill checks OFF still left every move blocked or halved on low fatigue - which is exactly what "unresponsive even with skill disabled" was. Exhaustion belongs in the formula, through the fatigue term, and nowhere else.
-needs: FATIGUE_TERM_BASE
-needs: if not Settings.skillChecks() then return "ok" end
+why: the fatigue gate (v1.3) is OFF by default and answers to its own setting and to Fatigue Cost 0. A v0.8x affordability test sat ahead of the "are skill checks on" question, so turning them OFF still left every move blocked or halved on a low bar - "unresponsive even with skill disabled". The gate has a switch of its own (Low Stamina Denies Maneuvers, off: low fatigue only raises the stumble chance), a free move is always affordable, and stumbles have their own switch.
+needs: if not Settings.lowStaminaDenies() then return true end
+needs: if cost <= 0 then return true end
+needs: if not Settings.skillChecks() then return 0 end
+
+file: scripts/Flow/core/state_manager.lua
+why: the fatigue gate sits in setState, after canEnter: a move is refused for fatigue only when it had somewhere to go - "too tired", never "nothing there". It makes no sound itself: the deny sound is for one thing, a refused climb from a hang.
+needs: SkillCheck.affordable(nextStateName)
+needs: not-present Sfx.deny
 
 file: scripts/Flow/core/skill_check.lua
-why: the check is deterministic, not a dice roll. The same wall must not pass on one press and fail on the next, or the priority ladder stops being predictable and every refusal reads as a bug.
-needs: not-present math.random
+why: chance lives in the stumble roll and nowhere else. Whether a move is offered (canEnter) and whether it is affordable (the fatigue gate) are deterministic: the same wall must not pass on one press and fail on the next, or the priority ladder stops being predictable and every refusal reads as a bug. The roll goes through SkillCheck.random so the sims can fix it.
+needs: SkillCheck.random = math.random
+needs: local roll = SkillCheck.random()
 
 file: scripts/Flow/states/ledge_hang.lua
 why: LedgeHang is exempt from skill checks and must not reference them at all. Charging it on entry billed one hang several times a second, because Shimmy hands back here after every 30-unit step.
 needs: not-present SkillCheck
-
-file: scripts/Flow/states/experimental/wall_jump.lua
-why: the brace IS the input window. pwwalljump1 is 0.333s and the second jump press has to land inside it; a brace longer than its clip leaves the player hanging in a finished pose, and a shorter one makes the window unhittable.
-needs: BRACE_DURATION = 0.333
-needs: jumpPressed
-
-file: scripts/Flow/states/experimental/wall_jump.lua
-why: the lateral launch only fires away from the wall. wallNormal points out of the wall, so the sign of right:dot(normal) says which side it is on; without that test a sideways boost drove the player into the wall they were pushing off.
-needs: rightVector():dot(wallNormal)
 
 file: scripts/Flow/global/flow_amf_backend.lua
 why: Brace holds position. The first WallJump attempt teleport-lerped toward a spawned platform mesh and had to be removed. v0.87 does spawn a pad again, but it is placed AT the feet (nothing to lerp toward), the engine stands on it, and Brace holds the body still until the press.
@@ -416,7 +409,7 @@ why: Mantle paid fatigue twice - SkillCheck's cost plus a private 20 x encumbran
 needs: not-present applyFatigueCost
 
 file: scripts/Flow/states/idle.lua
-why: no fatigue gate on ground moves. `fat > 5` / `fat > 10` blocked Vault and Mantle on a low bar, contradicting skill_check.lua - exhaustion lowers the check, it never takes the move away.
+why: no fatigue gate of Idle's own. `fat > 5` / `fat > 10` once blocked Vault and Mantle on a low bar by numbers of their own, ignoring the settings. The one gate is the state manager's (SkillCheck.affordable).
 needs: not-present fatigue(
 
 file: scripts/Flow/states/roll.lua
@@ -458,8 +451,8 @@ why: in a dry cell `cell.hasWater and cell.waterLevel` is false, not nil. Tested
 needs: if not (cell and cell.hasWater and cell.waterLevel) then return false end
 
 file: scripts/Flow/core/skill_check.lua
-why: Mantle's fatigue is 8 (8-16 with load), a deliberate cut. v0.83 effectively charged 26-46 (SkillCheck's 6 plus a private 20 x (1 + load)); the single-model equivalent would be ~23, and v0.84's 20 was close to it. 8 was chosen so chained mantles stay out of WallBoost's botch band. Pinned because it is a balance decision; a retune should edit this record, not delete it.
-needs: Mantle    = { difficulty = 18, fatigue = 8 },
+why: Mantle is the reference move: 10 fatigue at Acrobatics 50 (5 at 100, 14.5 at 5; up to double with load) and a stumble risk of 1. v0.83 charged 26-46, v0.84 20, v0.88 8 (with the check deciding the botch). In v1.3 the drain is the skill, so the base went up to 10 to give it something to scale. Pinned because it is a balance decision; a retune should edit this record, not delete it.
+needs: Mantle    = { fatigue = 10, risk = 1.0 },
 
 file: scripts/Flow/main.lua
 why: the sensor gate keeps its debugOn term so the HUD stays live, which means debug mode changes DETECTION and not just display. tools/check_sensors.py is what stops a read drifting outside the gate, where it would work with the HUD on and see a reset table in play.
@@ -675,3 +668,48 @@ needs: Body.collisionHalfWidth() + CONTACT_MARGIN
 file: meshes/flow/wall_pad.dae
 why: v0.88. The pad is smaller than the body's footprint, so it never reaches into the wall or the geometry around the feet.
 needs: -16 -16 -5 16 -16 -5
+
+
+file: scripts/Flow/core/sfx.lua
+why: one hand per ledge sound, alternating left and right, each side picked from its own set without an immediate repeat. A grab, each shimmy step and nothing on a step's hand-back to LedgeHang (the step already made its sound).
+needs: nextHand = (side == "ledge_l") and "ledge_r" or "ledge_l"
+needs: if prevName ~= "Shimmy" then Sfx.hand() end
+
+file: scripts/Flow/core/sfx.lua
+why: the deny sound is its own setting, off by default, and plays once per Jump press that was refused - not every frame a held jump re-asks. Its only callers are the climb from a hang (ledge_hang.lua) and a climb queued during a shimmy step (shimmy.lua).
+needs: Settings.soundDeny()
+needs: pressTime == deniedPress
+
+file: scripts/Flow/states/ledge_hang.lua
+why: the climb up from a hang is the deny sound's case: refused (no room over the top, or too tired) it is heard. A refused Wall Boost is not a climb and stays quiet.
+needs: if StateManager.setState("Mantle", { ledge = lip, vouched = true }) then return end
+needs: Sfx.denyPress(InputManager.lastJumpPress)
+needs: return "WallBoost", { normal = wallNormal, dir = dir }
+
+file: scripts/Flow/core/cam_tilt.lua
+why: the tilt is first person only (in third person the camera is not the head) and writes the extra pitch/roll only while a tilt runs, giving 0 back at the end, so another mod's extra camera angles are only overwritten during a FLOW move.
+needs: camera.getMode() == camera.MODE.FirstPerson
+needs: camera.setExtraPitch(0)
+
+file: scripts/Flow/states/wall_jump.lua
+why: in third person the camera pitch fought the wall jump: it needed the camera looking up as well. Forward into the wall is enough now; looking up still works in first person.
+needs: InputManager.intents.moveVector.y > 0 or lookingUp()
+
+file: scripts/Flow/core/moving.lua
+why: Vault and Mantle need the player moving: a direction held (not straight back) AND getCurrentSpeed above 0. The speed alone let a standing jump through: the engine's speed factor includes the jump's upward part, so on the press frame a player standing still reads as moving (measured in 0.52). A jump on the spot in front of a wall is a jump.
+needs: types.Actor.getCurrentSpeed(mwSelf)
+needs: if mv.y < 0 or (mv.x == 0 and mv.y == 0) then return false end
+
+file: scripts/Flow/states/mantle.lua
+why: a lip proud of the floor behind it (a dock's rail or rope bar, a post, a piling, a trim board) is climbed over: the finish stays at the lip's height and the body drops onto the floor behind, when that floor is above the start (from a hang: above the hanging feet) and within a short drop. Without it a hang on a dock rail refused every climb with "floor too low" (OpenMW 0.52, vanilla ex_de_docks_end and ex_hlaalu_canal pieces; 5 of 5 refused, then 1 of 5: a thin wall with only the ground behind).
+needs: if not ok and w == "floor too low" and floorZ
+needs: and t.z - floorZ <= MAX_DROP_AFTER then
+
+file: scripts/Flow/core/geom.lua
+why: standable reports the floor it found when it is too low, for Mantle's proud-lip climb (above).
+needs: return false, "floor too low", floorRes.hitPos.z
+
+file: scripts/Flow/states/ledge_hang.lua
+why: on the way up, a lip that could not be climbed from the hang spot is not caught yet: Vault and Mantle get the rest of the jump to take the same spot from higher up (Ledge Hang on used to catch first and then refuse the climb, where Ledge Hang off climbed). Falling, it is caught anyway. The look-ahead is Mantle's own check (climbableFrom: no refusal memory, no log), cached per lip.
+needs: if (EngineSync.data.verticalVelocity or 0) > 0 and not climbableCached(d.targetPos, pos) then return nil end
+needs: local CLIMB_CACHE_TIME, CLIMB_CACHE_DIST = 0.25, 20.0

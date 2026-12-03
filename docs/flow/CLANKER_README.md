@@ -122,6 +122,27 @@ below the lip, which is most of them.
 The band itself is unchanged: 78-138% of height, chin to arm's length above the
 head.
 
+## Proud lips and the climb from a hang (v1.3)
+
+A lip that stands proud of the floor behind it - a dock's rail or rope bar,
+a post or piling top, a cleat, a trim board - is climbed **over**: Mantle
+keeps the finish at the lip's height and the body drops onto the floor
+behind, when that floor is above the start (from a hang: above the hanging
+feet; from the ground: 40 or more) and no more than 160 below the finish.
+Before, a hang on a dock rail refused every climb with "floor too low", and
+there was no other way up.
+
+On the way up, LedgeHang leaves a lip it could not climb from the hang spot
+(`MantleState.climbableFrom`, the full destination check with no refusal
+memory and nothing logged, cached per lip for 0.25 s): Vault and Mantle,
+tried first every frame, get the rest of the jump to take the spot from
+higher up. Falling, the lip is caught anyway.
+
+Measured on the vanilla dock pieces (`flow_dock`, Ledge Hang on and off, a
+standing jump with Jump held): of the hangs whose climb was refused, 5 of 5
+before, 1 after - an `ex_hlaalu_canal_01` wall with only the ground 147 down
+behind it, which is right.
+
 ## WallJump (v0.87)
 
 A transition, not a climb: it gets the player from a wall up to a ledge that a
@@ -186,10 +207,9 @@ A brief Acrobatics boost (+60) is applied for the kick and removed 0.3 s after
 lift-off, so the second jump is a bit higher than a normal one. The whole
 flight after a wall jump reaches for ledges with forward held.
 
-**The check is the hardest in the set**: difficulty 70, so a character with
-Agility 50 needs Acrobatics 47 on a full fatigue bar, 73 on half. A botched
-wall jump still jumps (a failed check never blocks a move), but without the
-boost and without reaching: the kick slips and lands as a Stumble.
+**The riskiest and dearest move in the set** (fatigue 14, risk 1.6). A
+stumbled wall jump still jumps, but without the boost and without reaching:
+the kick slips and lands as a Stumble.
 
 Every pad is removed at lift-off, and by the backend after 1 s whatever
 happens; pads in a save are removed on load. Setting: *Wall Jump* in the
@@ -291,43 +311,87 @@ group. Bottom-most rule wins. The overrides are sized against clip length
 *after* `speed`, which is why mantle's 0.4s clip gets 0.18s and vault's gets
 0.13s.
 
-## Skill checks never block a move
+## Fatigue and stumbles (v1.3)
 
-`core/skill_check.lua` holds the only difficulty and cost numbers. One formula:
+`core/skill_check.lua` holds the only cost and risk numbers. Two parts:
+
+**The drain is the skill.** Every move costs fatigue:
 
 ```
-chance = 30 + 0.55*Acrobatics + 0.35*(Agility - 50)
-         scaled by Morrowind's own fatigue term, 1.25 - 0.5*(1 - fatigue/max)
+cost = base x skill factor x (1 + encumbrance/capacity) x Fatigue Cost
+skill factor = 1.5 - (Acrobatics + 0.5 x (Agility - 50)) / 100, kept in 0.4..1.5
 ```
 
-A failed check **does not refuse the move and does not slow it down**. The move
-happens; `pwfalling` takes over while the player is still in the air, and the
-landing is a `Stumble` - `dbsfall`, one second, controls held. The stumble also
-pre-empts the landing roll, because the stumble *is* the failure.
+So Acrobatics 50 (Agility 50) pays the base, 100 pays half, 5 pays 1.45x; a
+full pack doubles it.
 
-| move | difficulty | fatigue |
+**Low stamina only raises the stumble chance** by default. With the setting
+*Low Stamina Denies Maneuvers* on (off by default), a move the player cannot
+pay for is refused instead; *Fatigue Cost* 0 makes every move free either
+way. The gate is in `StateManager.setState`, after the target's `canEnter`:
+a move is refused for fatigue only when it had somewhere to go.
+
+The deny sound (setting *Denied Move Sound*, off by default) is for one
+thing: a climb up from a ledge hang that was refused (no room over the top,
+or too tired with the gate on), once per press.
+
+**A stumble is a critical failure, a roll.** A move that is paid for always
+happens; then:
+
+```
+chance = (0.01 + 0.30 x (1 - fatigue/max)^2)   -- read after paying
+         x move risk x Luck factor x (1 + encumbrance/capacity) x Stumble Chance
+Luck factor = 1 - (Luck - 50)/100, kept in 0.5..1.5;  capped at 90%
+```
+
+Full bar 1%, half 8.5%, a quarter 18%, empty 31% (Mantle, Luck 50, unloaded);
+never more than 90% however the settings and stats stack.
+Acrobatics is not in the chance: it works through the drain.
+
+| move | base fatigue | risk |
 |---|---|---|
 | LedgeHang, Roll, Ladder, Skydive | **exempt** | 0 |
-| Vault | 8 | 3 |
-| Shimmy | 15 | 2 |
-| Mantle | 18 | 8 |
-| Dive | 30 | 6 |
-| WallBoost | 35 | 8 |
-| WallJump | **70** | 12 |
+| Shimmy | 2 | 0.4 |
+| Vault | 5 | 0.6 |
+| Mantle | 10 | 1.0 |
+| WallBoost | 10 | 1.2 |
+| WallJump | 14 | 1.6 |
 
-Costs scale with load: `fatigue x (1 + encumbrance/capacity)`, so a full pack
-doubles them, then by the **Fatigue Cost** setting. Mantle used to charge a
-second, private 20 x load on top that ignored the setting; it is folded in here.
+The stumble plays out as before: `pwfalling` takes over while the player is
+still in the air, and the landing is a `Stumble` from that move's set
+(`Plan.BOTCH`). A stumbled wall jump still jumps, but without the boost and
+without reaching.
 
-**There is no fatigue gate.** Exhaustion is already in the formula through the
-fatigue term, and nowhere else. An earlier affordability test sat *ahead* of the
-"are skill checks even on" question, so switching skill checks off still left
-every move blocked or halved on a low bar - which is exactly what "unresponsive
-even with skill disabled" was.
+Chance lives in the stumble roll and nowhere else: whether a move is offered
+(`canEnter`) and whether it is affordable are deterministic, so the priority
+ladder stays predictable. The roll goes through `SkillCheck.random`, which the
+sims replace. The landing check for falls (below) is unchanged.
 
-A botch that ends on the ground (Vault, Mantle, WallBoost) resolves there; one
-that ends in the air resolves on landing; and `Idle` clears a stale flag so it
-can never survive into the next jump.
+## Move sounds and camera tilt (v1.3)
+
+`core/sfx.lua`: files in `sound/flow/`, several per move, picked at random
+without repeating the last one, with a +-4% pitch spread. Played by
+`StateManager.setState` on entry (Vault, Mantle, Roll, WallJump, WallBoost,
+Stumble: `fall`; a skilled clean skydive landing rolls), plus `dismount` on
+letting go of a ledge and `walljump` on the kick off a hang. Ledge hands
+alternate `ledge_l*` / `ledge_r*`: one for a catch, one per shimmy step,
+nothing on a step's hand-back. Non-positional (`openmw.ambient`). Settings:
+*Move Sounds*, *Move Sound Volume*, *Denied Move Sound*.
+
+`core/cam_tilt.lua`: first person only, setting *Camera Tilt*. The view dips
+3 degrees over a vault, 9 (and 2 of roll) over a mantle, and tips 32 degrees
+down and back up through a landing roll. Extra pitch and roll are written only
+while a tilt runs and set back to 0 after.
+
+## Vault and Mantle need movement (v1.3)
+
+`core/moving.lua`, setting *Vault and Mantle Need Movement* (on): a direction
+held (any but straight back) and `types.Actor.getCurrentSpeed` above 0. The
+speed alone is not enough: the engine's speed factor includes the jump's
+upward part, so on the press frame a player standing still reads as moving.
+Ledge catches, the climb up from a hang and the climb out of water are not
+gated. WallJump takes forward held into the wall instead of the camera
+pitched up (looking up still works).
 
 ## Air poses: Skydive and the botched fall
 

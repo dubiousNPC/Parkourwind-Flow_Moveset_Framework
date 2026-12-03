@@ -39,7 +39,8 @@ end
 
 -- A spot the actor can stand on: floor within `tolerance` below `pos`, found
 -- by a ray from `head` above it down to `floor` below, and nothing between
--- the spot and the head height.
+-- the spot and the head height. Refused for "floor too low", the floor's
+-- height comes back third, for a caller that can stand there instead.
 local FLOOR_RAY_FROM = 90
 function Geom.standable(pos, head, floor, tolerance, opts)
     local top = pos + util.vector3(0, 0, head)
@@ -50,7 +51,7 @@ function Geom.standable(pos, head, floor, tolerance, opts)
     local from = pos + util.vector3(0, 0, math.min(head, FLOOR_RAY_FROM))
     local floorRes = nearby.castRay(from, pos - util.vector3(0, 0, floor), opts)
     if not floorRes.hit then return false, "no floor" end
-    if (pos.z - floorRes.hitPos.z) > tolerance then return false, "floor too low" end
+    if (pos.z - floorRes.hitPos.z) > tolerance then return false, "floor too low", floorRes.hitPos.z end
     if nearby.castRay(pos + util.vector3(0, 0, Geom.SURFACE_LIFT), top, opts).hit then
         return false, "no headroom"
     end

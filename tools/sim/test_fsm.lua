@@ -203,7 +203,9 @@ M.stats.fatigue.current = 200
 M.run(0.2)
 M.pressed.Jump = true
 M.step()
-check("mantle charges 8 once (no encumbrance)", math.abs(200 - M.stats.fatigue.current - 8) < 0.01, 200 - M.stats.fatigue.current)
+-- Mantle drains 10 at Acrobatics 50 / Agility 50; the sim's 30 / 40 is a skill
+-- of 25, a factor of 1.25: 12.5
+check("mantle charges 12.5 once (no encumbrance, Acrobatics 30, Agility 40)", math.abs(200 - M.stats.fatigue.current - 12.5) < 0.01, 200 - M.stats.fatigue.current)
 M.pressed = {}
 settle()
 M.reset(v3(0, 0, 0), 0)
