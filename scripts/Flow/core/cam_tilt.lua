@@ -12,11 +12,28 @@ local Settings = require('scripts/Flow/settings')
 
 local CamTilt = {}
 
--- pitch: degrees down at the peak; roll: degrees at the peak;
+-- pitch: degrees down at the peak; roll: degrees at the peak, + = the view
+-- leans right (the head tilts toward the right shoulder);
 -- peak: where in the move (0..1) the dip is deepest
+-- Vault has one per clip, following the body in the third-person clip
+-- (measured from the keyframes: the pelvis->head line and the head's own
+-- roll, over each group's start..stop):
+--   pwvault1  leans hard to the left (head roll -60, spine -90 at 0.75)
+--   pwvault2  goes over forward (spine +40 forward at 0.5, a little right,
+--             then left as it lands)
+--   pwvault3  leans hard to the right and back (head roll +75 at 0.5)
+-- The camera keeps a share of that: 10 degrees of roll the same way (the
+-- size and the 0.4 peak are the v1.3 tuning), a small dip. "vault" is the
+-- start, before the clip is known.
 local PROFILES = {
-    vault  = { pitch = 3,  roll = 10.0, peak = 0.4 },
-    mantle = { pitch = 9,  roll = 15.0, peak = 0.55 },
+    vault       = { pitch = 3,  roll = 0,     peak = 0.4 },
+    vault_left  = { pitch = 2,  roll = -10.0, peak = 0.4 },
+    vault_ahead = { pitch = 4,  roll = 0,     peak = 0.4 },
+    vault_right = { pitch = 1,  roll = 10.0,  peak = 0.4 },
+    -- 15 to the left, as v1.3 tuned it on screen (it wrote +15 as the
+    -- engine's extra roll, which leans the view left)
+    mantle = { pitch = 9,  roll = -15.0, peak = 0.55 },
+    -- a forward roll: the view goes down with the head and comes back up
     roll   = { pitch = 32, roll = 0,   peak = 0.4 },
 }
 CamTilt.PROFILES = PROFILES
@@ -55,6 +72,12 @@ function CamTilt.start(name, seconds)
     elapsed = 0
 end
 
+-- The move's clip is known (playerAnim picks it right after the state's
+-- entry): switch to its profile, keeping the time already run.
+function CamTilt.setProfile(name)
+    if active and PROFILES[name] then active = PROFILES[name] end
+end
+
 function CamTilt.stop()
     active = nil
     CamTilt.pitch, CamTilt.roll = 0, 0
@@ -73,9 +96,11 @@ function CamTilt.tick(dt)
     end
     local k = shape(p, active.peak)
     CamTilt.pitch, CamTilt.roll = active.pitch * k, active.roll * k
-    -- extra pitch: positive looks down (OpenMW's pitch grows downward)
+    -- extra pitch: positive looks down (OpenMW's pitch grows downward).
+    -- extra roll: positive leans the view LEFT (seen in OpenMW 0.52: +0.3
+    -- rad turns the picture clockwise), so a lean to the right is negative.
     camera.setExtraPitch(math.rad(CamTilt.pitch))
-    camera.setExtraRoll(math.rad(CamTilt.roll))
+    camera.setExtraRoll(math.rad(-CamTilt.roll))
     applied = true
 end
 

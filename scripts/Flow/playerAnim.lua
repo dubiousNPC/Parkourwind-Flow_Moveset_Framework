@@ -7,6 +7,7 @@ local I = require('openmw.interfaces')
 local Anim = {}
 
 local AnimPriority = require('scripts/Flow/core/anim_priority')
+local CamTilt = require('scripts/Flow/core/cam_tilt')
 local Settings = require('scripts/Flow/settings')
 local PRIORITY_FLOW       = AnimPriority.FLOW
 local PRIORITY_FLOW_MAJOR = AnimPriority.FLOW_MAJOR
@@ -22,6 +23,8 @@ local DEFAULT_CLIP_LENGTH = 1.667
 
 local GROUPS = {
     Vault     = { group = { "pwvault1", "pwvault2", "pwvault3" }, speed = .8,
+        -- the first-person camera tilt that goes with each clip (core/cam_tilt.lua)
+        camTilt = { pwvault1 = "vault_left", pwvault2 = "vault_ahead", pwvault3 = "vault_right" },
         priority = PRIORITY_FLOW,
         blendMask = animation.BLEND_MASK.All,
         startKey = "start",
@@ -453,6 +456,7 @@ local function playGroup(stateName, looping)
         autoDisable = autoDisable,
     })
     currentGroup = group
+    if entry.camTilt and entry.camTilt[group] then CamTilt.setProfile(entry.camTilt[group]) end
 end
 
 local lastRequest = nil

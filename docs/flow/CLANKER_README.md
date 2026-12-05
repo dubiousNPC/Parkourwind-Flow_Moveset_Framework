@@ -379,9 +379,14 @@ nothing on a step's hand-back. Non-positional (`openmw.ambient`). Settings:
 *Move Sounds*, *Move Sound Volume*, *Denied Move Sound*.
 
 `core/cam_tilt.lua`: first person only, setting *Camera Tilt*. The view dips
-3 degrees over a vault, 9 (and 2 of roll) over a mantle, and tips 32 degrees
-down and back up through a landing roll. Extra pitch and roll are written only
-while a tilt runs and set back to 0 after.
+9 degrees (and leans 15 left) over a mantle, and tips 32 degrees down and back
+up through a landing roll. A vault follows its clip (`camTilt` in playerAnim's
+Vault entry, set when the clip is picked): `pwvault1` leans 10 degrees left
+with a 2 degree dip, `pwvault2` goes over straight with a 4 degree dip,
+`pwvault3` leans 10 degrees right with a 1 degree dip - the direction each
+clip's body leans in its keyframes (head roll -60 / ~0 / +75). Extra pitch
+and roll are written only while a tilt runs and set back to 0 after. Note
+the engine's sign: a positive extra roll leans the view LEFT.
 
 ## Vault and Mantle need movement (v1.3)
 

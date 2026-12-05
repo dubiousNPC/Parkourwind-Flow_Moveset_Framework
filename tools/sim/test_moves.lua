@@ -313,6 +313,40 @@ local rp = 0
 for _ = 1, 70 do CamTilt.tick(1 / 60); rp = math.max(rp, M.extraPitch) end
 check("a roll tips the view down about 32 degrees and back", near(math.deg(rp), 32, 0.5) and M.extraPitch == 0, math.deg(rp))
 
+-- Vault: the tilt follows the clip drawn (pwvault1 leans left, pwvault3 right)
+local seenSide = {}
+for _ = 1, 24 do
+    M.reset(v3(0, 0, 0), 0)
+    M.box("crate", -60, 60, 0, 60, 100, 50)
+    M.run(0.2)
+    M.anim.played = {}
+    M.pressed.Jump = true
+    M.step()
+    M.pressed = {}
+    local clip
+    for _, g in ipairs(M.anim.played) do if g:match("^pwvault") then clip = g end end
+    local maxRoll, minRoll, maxPitch = 0, 0, 0
+    for _ = 1, 60 do
+        M.step()
+        maxRoll = math.max(maxRoll, M.extraRoll); minRoll = math.min(minRoll, M.extraRoll)
+        maxPitch = math.max(maxPitch, M.extraPitch)
+        if M.state() ~= "Vault" then break end
+    end
+    -- the engine's extra roll: + leans the view left
+    local side = (maxRoll > math.rad(3) and "left") or (minRoll < -math.rad(3) and "right") or "ahead"
+    if clip then seenSide[clip] = seenSide[clip] or {}; seenSide[clip][side] = true end
+    M.run(1)
+end
+local function only(clip, side)
+    local t = seenSide[clip]
+    if not t then return false end
+    for k in pairs(t) do if k ~= side then return false end end
+    return t[side] == true
+end
+check("vault tilt follows the clip: pwvault1 rolls left", only("pwvault1", "left"), seenSide.pwvault1 and next(seenSide.pwvault1))
+check("...pwvault2 goes over straight", only("pwvault2", "ahead"), seenSide.pwvault2 and next(seenSide.pwvault2))
+check("...pwvault3 rolls right", only("pwvault3", "right"), seenSide.pwvault3 and next(seenSide.pwvault3))
+
 -------------------------------------------------------------------------------
 print("[7] Vault and Mantle need movement")
 M.setSetting("needMovement", true)

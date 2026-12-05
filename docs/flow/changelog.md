@@ -3,7 +3,7 @@ v1.3
 - move sfx added. multiple variants for vault, mantle, roll, wall jump, ledge hang, letting go, and some nice meaty slaps for stumbles. 
 - and a special debug sound for a refused climb from a ledge hang (off by default)
 
-- first person camera tilt for vault and mantle. quick dip for landing roll
+- first person camera tilt for vault and mantle, the vault leaning with its animation (left, straight over, or right). quick dip for landing roll
 
 - a stumble is now a critical failure, rarer with good Luck, likelier with weight carried and much likelier as fatigue runs out (never certain). Optional: Low Stamina Denies Maneuvers (off by default)
 

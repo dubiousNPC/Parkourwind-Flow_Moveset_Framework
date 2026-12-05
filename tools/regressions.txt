@@ -713,3 +713,12 @@ file: scripts/Flow/states/ledge_hang.lua
 why: on the way up, a lip that could not be climbed from the hang spot is not caught yet: Vault and Mantle get the rest of the jump to take the same spot from higher up (Ledge Hang on used to catch first and then refuse the climb, where Ledge Hang off climbed). Falling, it is caught anyway. The look-ahead is Mantle's own check (climbableFrom: no refusal memory, no log), cached per lip.
 needs: if (EngineSync.data.verticalVelocity or 0) > 0 and not climbableCached(d.targetPos, pos) then return nil end
 needs: local CLIMB_CACHE_TIME, CLIMB_CACHE_DIST = 0.25, 20.0
+
+file: scripts/Flow/core/cam_tilt.lua
+why: OpenMW's camera extra roll leans the view LEFT for a positive angle (0.52, by screenshot; viewportToWorldVector ignores the extra roll, so it cannot be measured that way). Profiles say + = lean right; the write negates it. Without this the vault tilt leaned against the clip.
+needs: camera.setExtraRoll(math.rad(-CamTilt.roll))
+
+file: scripts/Flow/playerAnim.lua
+why: each vault clip has its own first-person tilt, picked when the clip is: pwvault1 leans left, pwvault2 goes over straight, pwvault3 leans right (measured from the third-person keyframes).
+needs: camTilt = { pwvault1 = "vault_left", pwvault2 = "vault_ahead", pwvault3 = "vault_right" },
+needs: if entry.camTilt and entry.camTilt[group] then CamTilt.setProfile(entry.camTilt[group]) end
