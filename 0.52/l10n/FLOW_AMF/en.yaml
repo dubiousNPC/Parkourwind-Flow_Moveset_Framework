@@ -1,0 +1,12 @@
+
+name: "FLOW AMF"
+description: |
+  Advanced Movement Framework
+
+SettingsFLOW_AMF: "Movement Settings"
+SettingsFLOW_AMF_States: "Enabled Moves"
+modSettingsTitle: "FLOW Configuration"
+modSettingsDesc: "Configure movement mechanics."
+SettingsFLOW_AMF_Challenge: "Fatigue & Stumbles"
+SettingsFLOW_AMF_Reach: "Distances"
+SettingsFLOW_AMF_Feel: "Sound & Camera"

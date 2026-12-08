@@ -1,0 +1,529 @@
+-- Mock OpenMW runtime for FLOW. Loads the real main.lua and global backend,
+-- with a box world, a ray caster, simple gravity and a clock.
+local ROOT = assert(MOD_ROOT, "set MOD_ROOT")
+package.path = ROOT .. "/?.lua;" .. package.path
+
+local M = { log = {}, events = {}, rays = 0, navQueries = 0,
+            -- engine behaviour on real collision (see rayBox); on by default
+            surfaceStartHits = true,
+            -- SharedRay is a RENDERING ray: on a carved or decorated face its
+            -- normal is the visual triangle's, not the collision plane's.
+            -- Measured on ex_dae_wall_512_01 head-on: (0.93, -0.36, 0.08)
+            -- where the physics ray gives (0, -1, 0). nil = no skew.
+            renderNormal = nil }
+
+---------------------------------------------------------------- util
+local V3 = {}
+V3.__index = V3
+local function v3(x, y, z) return setmetatable({ x = x, y = y, z = z }, V3) end
+V3.__add = function(a, b) return v3(a.x + b.x, a.y + b.y, a.z + b.z) end
+V3.__sub = function(a, b) return v3(a.x - b.x, a.y - b.y, a.z - b.z) end
+V3.__unm = function(a) return v3(-a.x, -a.y, -a.z) end
+V3.__mul = function(a, b)
+    if type(a) == "number" then a, b = b, a end
+    return v3(a.x * b, a.y * b, a.z * b)
+end
+V3.__div = function(a, b) return v3(a.x / b, a.y / b, a.z / b) end
+V3.__tostring = function(a) return string.format("(%.1f, %.1f, %.1f)", a.x, a.y, a.z) end
+function V3:length() return math.sqrt(self.x ^ 2 + self.y ^ 2 + self.z ^ 2) end
+function V3:normalize() local l = self:length(); return l > 0 and self / l or self end
+function V3:dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
+function V3:cross(o)
+    return v3(self.y * o.z - self.z * o.y, self.z * o.x - self.x * o.z, self.x * o.y - self.y * o.x)
+end
+local V2 = {}
+V2.__index = V2
+local function v2(x, y) return setmetatable({ x = x, y = y }, V2) end
+function V2:length() return math.sqrt(self.x ^ 2 + self.y ^ 2) end
+
+local Rot = {}
+Rot.__index = Rot
+local function rotZ(a) return setmetatable({ yaw = a }, Rot) end
+function Rot:getYaw() return self.yaw end
+function Rot:apply(v)
+    -- yaw 0 faces +Y; positive yaw turns toward +X
+    local c, s = math.cos(self.yaw), math.sin(self.yaw)
+    return v3(v.x * c + v.y * s, -v.x * s + v.y * c, v.z)
+end
+
+local util = {
+    vector3 = v3, vector2 = v2,
+    transform = { rotateZ = rotZ },
+    color = { rgb = function() return {} end },
+    clamp = function(x, a, b) return math.max(a, math.min(b, x)) end,
+}
+M.v3 = v3
+
+---------------------------------------------------------------- world
+M.boxes = {}
+function M.box(id, minx, miny, minz, maxx, maxy, maxz)
+    M.boxes[#M.boxes + 1] = { id = id, min = v3(minx, miny, minz), max = v3(maxx, maxy, maxz) }
+end
+function M.resetWorld()
+    M.boxes = {}
+    M.box("ground", -5000, -5000, -100, 5000, 5000, 0)
+end
+
+local function rayBox(from, to, b)
+    local d = to - from
+    local tmin, tmax, nrm = 0, 1, nil
+    for _, ax in ipairs({ "x", "y", "z" }) do
+        if math.abs(d[ax]) < 1e-9 then
+            if from[ax] < b.min[ax] or from[ax] > b.max[ax] then return nil end
+        else
+            local t1 = (b.min[ax] - from[ax]) / d[ax]
+            local t2 = (b.max[ax] - from[ax]) / d[ax]
+            local n1 = -1
+            if t1 > t2 then t1, t2 = t2, t1; n1 = 1 end
+            if t1 > tmin then
+                tmin = t1
+                nrm = v3(ax == "x" and n1 or 0, ax == "y" and n1 or 0, ax == "z" and n1 or 0)
+            end
+            if t2 < tmax then tmax = t2 end
+            if tmin > tmax then return nil end
+        end
+    end
+    if not nrm then
+        -- Origin inside or ON the box. Strictly inside: Bullet does not hit.
+        -- On a face, measured in OpenMW 0.52 on real meshes: the face IS hit,
+        -- at distance 0, with the normal facing the ray (a ray cast up from
+        -- the top of a block hits that top, normal (0,0,-1)). The boxes here
+        -- missed it, and with them every probe Flow started on the surface it
+        -- had just found, which on real geometry refused every vault, mantle
+        -- and ledge grab.
+        if M.surfaceStartHits then
+            for _, ax in ipairs({ "x", "y", "z" }) do
+                local onMin = math.abs(from[ax] - b.min[ax]) < 1e-3
+                local onMax = math.abs(from[ax] - b.max[ax]) < 1e-3
+                if (onMin or onMax) and math.abs(d[ax]) > 1e-9 then
+                    local s = d[ax] > 0 and -1 or 1
+                    return 0, v3(ax == "x" and s or 0, ax == "y" and s or 0, ax == "z" and s or 0)
+                end
+            end
+        end
+        return nil
+    end
+    return tmin, nrm
+end
+
+local function castRay(from, to)
+    M.rays = M.rays + 1
+    local best, bn, bb = 2, nil, nil
+    for _, b in ipairs(M.boxes) do
+        local t, n = rayBox(from, to, b)
+        if t and t < best then best, bn, bb = t, n, b end
+    end
+    if not bb then return { hit = false } end
+    return { hit = true, hitPos = from + (to - from) * best, hitNormal = bn,
+             hitObject = { recordId = bb.id } }
+end
+M.castRay = castRay
+
+---------------------------------------------------------------- clock / events
+M.now = 0
+local queued = {}
+
+---------------------------------------------------------------- actor
+local stat = function(base) return setmetatable({ base = base, modifier = 0, damage = 0 }, {
+    __index = function(t, k) if k == "modified" then return t.base + t.modifier end end }) end
+
+local player = {
+    id = "player",
+    position = v3(0, 0, 0),
+    rotation = rotZ(0),
+    cell = { isExterior = true, hasWater = false },
+    controls = { movement = 0, sideMovement = 0, jump = false, run = false },
+    vz = 0,
+}
+player.object = player
+function player:isValid() return true end
+function player:getBoundingBox() return { halfSize = v3(20, 20, 64) } end
+function player:teleport(cell, pos, opts)
+    self.position = pos
+    if opts and opts.rotation then self.rotation = opts.rotation end
+    self.vz = 0
+    M.teleports = (M.teleports or 0) + 1
+end
+M.player = player
+
+M.stats = {
+    fatigue = { current = 200, base = 200, modifier = 0 },
+    health = { current = 100, base = 100, modifier = 0 },
+    acrobatics = stat(30), agility = stat(40),
+}
+M.effects = {}
+
+---------------------------------------------------------------- modules
+local pre = package.preload
+pre['openmw.util'] = function() return util end
+pre['openmw.self'] = function() return player end
+pre['openmw.async'] = function() return { callback = function(_, f) return f end } end
+pre['openmw.vfs'] = function() return { fileExists = function() return false end } end
+-- Move sounds: recorded, not played.
+M.sounds = {}
+pre['openmw.ambient'] = function() return {
+    playSoundFile = function(file, opts) M.sounds[#M.sounds + 1] = { file = file, volume = opts and opts.volume } end,
+} end
+M.cameraMode = 0   -- FirstPerson
+M.extraPitch, M.extraRoll = 0, 0
+pre['openmw.camera'] = function() return {
+    MODE = { Static = 4, FirstPerson = 0, ThirdPerson = 2, Vanity = 3, Preview = 1 },
+    getMode = function() return M.cameraMode end,
+    getPosition = function() return player.position + v3(0, 0, 110) end,
+    setExtraPitch = function(v) M.extraPitch = v end, setExtraRoll = function(v) M.extraRoll = v end,
+    -- the view direction at the screen centre: the player's yaw and M.pitch
+    viewportToWorldVector = function()
+        local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
+        return v3(fwd.x * math.cos(M.pitch), fwd.y * math.cos(M.pitch), math.sin(M.pitch))
+    end,
+} end
+-- Placed objects. A record whose model is FLOW's wall pad becomes a solid
+-- 32 x 32 x 10 box in the box world while it exists, like the engine's
+-- collision-only "Collision" node.
+M.objects = {}
+local recordModels = {}
+pre['openmw.world'] = function() return {
+    createRecord = function(draft)
+        local id = 'mock_record_' .. tostring(#recordModels + 1)
+        recordModels[#recordModels + 1] = draft.model
+        recordModels[id] = draft.model
+        return { id = id }
+    end,
+    createObject = function(recordId)
+        local obj = { recordId = recordId, valid = true }
+        function obj:isValid() return self.valid end
+        function obj:teleport(_, pos)
+            self.position = pos
+            if self.box then
+                for i, b in ipairs(M.boxes) do if b == self.box then table.remove(M.boxes, i) break end end
+            end
+            if recordModels[recordId] == 'meshes/flow/wall_pad.dae' then
+                M.box("pad", pos.x - 16, pos.y - 16, pos.z - 5, pos.x + 16, pos.y + 16, pos.z + 5)
+                self.box = M.boxes[#M.boxes]
+            end
+        end
+        function obj:remove()
+            self.valid = false
+            for i, b in ipairs(M.boxes) do if b == self.box then table.remove(M.boxes, i) break end end
+            M.objects[self] = nil
+        end
+        M.objects[obj] = true
+        return obj
+    end,
+} end
+function M.padCount()
+    local n = 0
+    for _, b in ipairs(M.boxes) do if b.id == 'pad' then n = n + 1 end end
+    return n
+end
+pre['openmw.ui'] = function() return {
+    printToConsole = function(t) M.log[#M.log + 1] = t end,
+    showMessage = function() end,
+    CONSOLE_COLOR = { Default = 0, Error = 1, Success = 2, Info = 3 },
+    TYPE = { Flex = 1, Text = 2 }, ALIGNMENT = { End = 1 },
+    content = function(t) return t end,
+    create = function(l) return { layout = l, update = function() end, destroy = function() end } end,
+} end
+pre['openmw.core'] = function() return {
+    getRealTime = function() return M.now end,
+    getSimulationTime = function() return M.now end,
+    isWorldPaused = function() return false end,
+    sendGlobalEvent = function(name, data)
+        queued[#queued + 1] = { name, data }
+        M.events[#M.events + 1] = name
+    end,
+    magic = { EFFECT_TYPE = setmetatable({}, { __index = function(_, k) return k end }) },
+    -- Morrowind.esm values for what FLOW reads
+    getGMST = function(k) return ({ fFallDamageDistanceMin = 400 })[k] end,
+} end
+-- needMovement off: the older sims climb from a standstill (test_moves turns it on)
+M.settings = { needMovement = false }
+local subscribers = {}
+function M.setSetting(k, v)
+    M.settings[k] = v
+    for _, cb in ipairs(subscribers) do cb() end
+end
+pre['openmw.storage'] = function() return {
+    playerSection = function() return {
+        get = function(_, k) return M.settings[k] end,
+        subscribe = function(_, cb) subscribers[#subscribers + 1] = cb end,
+    } end,
+} end
+M.pressed = {}
+M.triggers = {}
+-- Several scripts may handle one trigger (Airborne's roll tap and the input
+-- layer's trigger tracking both handle Jump): M.triggers[name]() fires them all.
+local triggerLists = {}
+pre['openmw.input'] = function() return {
+    ACTION = setmetatable({}, { __index = function(_, k) return k end }),
+    CONTROLLER_AXIS = setmetatable({}, { __index = function(_, k) return k end }),
+    isActionPressed = function(a) return M.pressed[a] == true end,
+    -- the Lua movement actions: keys only in the sim (no stick)
+    getRangeActionValue = function(a) return M.pressed[a] == true and 1 or 0 end,
+    getAxisValue = function() return 0 end,
+    registerTriggerHandler = function(name, cb)
+        local list = triggerLists[name]
+        if not list then
+            list = {}
+            triggerLists[name] = list
+            M.triggers[name] = function(...) for i = 1, #list do list[i](...) end end
+        end
+        list[#list + 1] = cb
+    end,
+} end
+M.anim = { played = {}, playing = {}, startedAt = {}, opts = {}, completion = {} }
+-- The engine's own plays reach I.AnimationController's playBlended handlers
+-- (LuaManager::playAnimation) before they happen; a model rebuild drops every
+-- state and replays the engine's current ones that way.
+M.playHandlers = {}
+function M.enginePlay(group)
+    for i = #M.playHandlers, 1, -1 do
+        if M.playHandlers[i](group, {}) == false then return end
+    end
+    M.anim.playing[group] = true
+end
+function M.rebuild(engineGroup)
+    M.anim.playing = {}
+    M.enginePlay(engineGroup or 'idle')
+end
+-- A one-pass fall clip ends after its measured length, so a planned landing
+-- chains (Anim.tickChain) as it does in the engine. Everything else plays on
+-- until cancelled, as before.
+local fallLength = {}
+do
+    local ok, clips = pcall(require, "scripts/Flow/core/fall_clips")
+    if ok then for _, c in ipairs(clips) do fallLength[c.group] = c.dur end end
+end
+pre['openmw.animation'] = function() return {
+    BONE_GROUP = { LowerBody = 0, Torso = 1, LeftArm = 2, RightArm = 3 },
+    PRIORITY = setmetatable({}, { __index = function(_, k) return k end }),
+    BLEND_MASK = { All = 15 },
+    playBlended = function(_, g, o)
+        M.anim.played[#M.anim.played + 1] = g; M.anim.playing[g] = true
+        M.anim.opts[g] = o
+        M.anim.startedAt[g] = { t = M.now, speed = (o and o.speed) or 1, loops = o and o.loops }
+    end,
+    cancel = function(_, g) M.anim.playing[g] = nil end,
+    isPlaying = function(_, g)
+        if M.anim.playing[g] ~= true then return false end
+        local st, len = M.anim.startedAt[g], fallLength[g]
+        if st and len and (st.loops or 0) == 0 and M.now - st.t >= len / st.speed then
+            M.anim.playing[g] = nil
+            return false
+        end
+        return true
+    end,
+    hasGroup = function() return true end,
+    getTextKeyTime = function() return nil end,
+    getCompletion = function(_, g) return M.anim.playing[g] and (M.anim.completion[g] or 0) or nil end,
+} end
+
+-- Water: M.water = level (nil = dry). A swimmer floats with its feet
+-- M.SWIM_DEPTH under the surface (measured 120-133 in OpenMW 0.52); with
+-- WaterWalking the engine lifts it onto the water, where it stands.
+M.water = nil
+M.SWIM_DEPTH = 125
+local function walkingOnWater()
+    return M.water and (M.effects.WaterWalking or 0) > 0 and math.abs(player.position.z - M.water) < 2
+end
+local function swimming()
+    return M.water ~= nil and player.position.z < M.water - 20 and not walkingOnWater()
+end
+M.swimming = swimming
+local function grounded()
+    -- A teleported actor skips its physics step, so the engine never reports
+    -- one pinned every frame as on the ground (WhyWalk caravans_player notes).
+    if M.notGrounded then return false end
+    if walkingOnWater() then return true end
+    if swimming() then return false end
+    local below = castRay(player.position + v3(0, 0, 2), player.position - v3(0, 0, 2))
+    M.rays = M.rays - 1
+    return below.hit and player.vz <= 0
+end
+M.grounded = grounded
+local function activeEffects()
+    return { modify = function(_, amount, id, arg)
+        local k = arg and (id .. "|" .. arg) or id
+        M.effects[k] = (M.effects[k] or 0) + amount
+        if M.effects[k] == 0 then M.effects[k] = nil end
+    end,
+    getEffect = function(_, id) return { magnitude = M.effects[id] or 0 } end }
+end
+pre['openmw.types'] = function() return {
+    Actor = {
+        STANCE = { Nothing = 0, Weapon = 1, Spell = 2 },
+        getStance = function() return M.stance or 0 end,
+        setStance = function(_, v) M.stance = v end,
+        isOnGround = function() return grounded() end,
+        canMove = function() return not M.knockedDown end,
+        isDead = function() return false end,
+        isSwimming = function() return swimming() end,
+        getEncumbrance = function() return M.encumbrance or 0 end,
+        getCapacity = function() return 100 end,
+        -- the engine's desired movement speed: moving unless a test stands still
+        getCurrentSpeed = function() return M.speed or 200 end,
+        activeEffects = activeEffects,
+        stats = {
+            dynamic = {
+                fatigue = function() return M.stats.fatigue end,
+                health = function() return M.stats.health end,
+            },
+            attributes = setmetatable({}, { __index = function(_, k)
+                return function() return M.stats[k] or stat(40) end end }),
+        },
+    },
+    Activator = { createRecordDraft = function(t) return t end },
+    NPC = { stats = { skills = setmetatable({}, { __index = function(_, k)
+        return function() return M.stats[k] or stat(30) end end }) },
+        -- a Dark Elf man: race weight 1.0 (Body.collisionHalfWidth)
+        objectIsInstance = function() return true end,
+        record = function() return { race = 'dark elf', isMale = true } end,
+        races = { records = { ['dark elf'] = { weight = { male = 1.0, female = 1.0 } } } } },
+} end
+pre['openmw.nearby'] = function() return {
+    COLLISION_TYPE = { World = 1, Door = 2, Actor = 4, HeightMap = 8, Projectile = 16, Water = 32 },
+    castRay = function(a, b) return castRay(a, b) end,
+    findNearestNavMeshPosition = function(p)
+        M.navQueries = M.navQueries + 1
+        local r = castRay(p + v3(0, 0, 60), p - v3(0, 0, 200))
+        return r.hit and r.hitPos or nil
+    end,
+} end
+
+M.pitch = 0  -- camera pitch, radians, positive = up
+M.override = { movement = false, combat = false, writes = 0 }
+local I = {
+    Controls = {
+        overrideMovementControls = function(b) M.override.movement = b; M.override.writes = M.override.writes + 1 end,
+        overrideCombatControls = function(b) M.override.combat = b end,
+    },
+    UI = { getMode = function() return nil end },
+    Settings = { registerPage = function() end, registerGroup = function() end },
+    AnimationController = { addTextKeyHandler = function() end,
+        addPlayBlendedAnimationHandler = function(f) M.playHandlers[#M.playHandlers + 1] = f end },
+    SharedRay = {
+        version = 2,
+        requestDistance = function() end,
+        getUnclipped = function()
+            local cam = player.position + v3(0, 0, 110)
+            local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
+            local dir = v3(fwd.x * math.cos(M.pitch), fwd.y * math.cos(M.pitch), math.sin(M.pitch))
+            local r = castRay(cam, cam + dir * 500)
+            M.rays = M.rays - 1   -- shared ray: not FLOW's cost
+            if r.hit and M.renderNormal then
+                r = { hit = true, hitPos = r.hitPos, hitObject = r.hitObject, hitNormal = M.renderNormal }
+            end
+            return r
+        end,
+    },
+}
+pre['openmw.interfaces'] = function() return I end
+M.I = I
+
+---------------------------------------------------------------- load
+local function loadfileOr(path)
+    local chunk = assert(loadfile(ROOT .. "/" .. path))
+    return chunk()
+end
+M.main = loadfileOr("scripts/Flow/main.lua")
+-- What another script on the player sees as I.Flow.
+if M.main.interfaceName then I[M.main.interfaceName] = M.main.interface end
+M.backend = loadfileOr("scripts/Flow/global/flow_amf_backend.lua")
+M.SM = require('scripts/Flow/core/state_manager')
+M.Sensor = require('scripts/Flow/core/sensor')
+M.SkillCheck = require('scripts/Flow/core/skill_check')
+-- the stumble roll: never a stumble unless a test sets M.roll
+M.SkillCheck.random = function() return M.roll or 0.999 end
+
+function M.state() return M.SM.getActiveStateName() end
+
+local function backendBusy()
+    -- the backend's table is local; infer from the last teleport frame
+    return M.movedThisFrame
+end
+
+local GRAVITY = 627.2
+function M.step(dt)
+    dt = dt or (1 / 60)
+    M.now = M.now + dt
+    M.main.engineHandlers.onUpdate(dt)
+    local q = queued; queued = {}
+    for _, e in ipairs(q) do
+        local h = M.backend.eventHandlers[e[1]]
+        if h then h(e[2]) end
+    end
+    local before = M.teleports or 0
+    M.backend.engineHandlers.onUpdate(dt)
+    M.movedThisFrame = (M.teleports or 0) > before
+    -- physics: gravity unless levitating or the backend drove the actor
+    player.cell.hasWater = M.water ~= nil
+    player.cell.waterLevel = M.water or false
+    if not M.movedThisFrame and M.water and (M.effects.WaterWalking or 0) > 0
+       and player.position.z < M.water and player.vz <= 0 then
+        -- the engine lifts a water walker to the surface
+        player.position = v3(player.position.x, player.position.y, M.water); player.vz = 0
+    elseif not M.movedThisFrame and swimming() then
+        -- float at swim depth; forward stroke while the move key is held
+        player.vz = 0
+        local target = M.water - M.SWIM_DEPTH
+        local z = player.position.z + math.max(-200 * dt, math.min(200 * dt, target - player.position.z))
+        local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
+        local stroke = (M.pressed and M.pressed.MoveForward) and fwd * (120 * dt) or v3(0, 0, 0)
+        local nxt = v3(player.position.x, player.position.y, z) + stroke
+        if castRay(player.position + v3(0, 0, 60), nxt + v3(0, 0, 60)).hit then nxt = v3(player.position.x, player.position.y, z) end
+        player.position = nxt
+    elseif not M.movedThisFrame and not (M.effects.Levitate and M.effects.Levitate > 0) then
+        -- the engine's jump: a fresh press of controls.jump while standing.
+        -- Height rises with Acrobatics (roughly; enough to tell a boost).
+        local jumpNow = player.controls.jump and true or false
+        if jumpNow and not M.jumpWasDown and player.vz == 0 and grounded() then
+            local acro = M.stats.acrobatics and M.stats.acrobatics.modified or 30
+            player.vz = math.sqrt(2 * GRAVITY * (80 + acro))
+            M.engineJumps = (M.engineJumps or 0) + 1
+        end
+        M.jumpWasDown = jumpNow
+        player.vz = player.vz - GRAVITY * dt
+        local nz = player.position.z + player.vz * dt
+        local floor = castRay(player.position + v3(0, 0, 1), v3(player.position.x, player.position.y, nz - 1))
+        M.rays = M.rays - 1
+        if floor.hit and player.vz < 0 then
+            nz = floor.hitPos.z; player.vz = 0
+        end
+        player.position = v3(player.position.x, player.position.y, nz)
+    end
+    -- engine-driven lateral motion while FLOW holds the override (Shimmy, Roll)
+    if M.override.movement then
+        local c = player.controls
+        local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
+        local right = rotZ(player.rotation:getYaw()):apply(v3(1, 0, 0))
+        local move = fwd * ((c.movement or 0) * 150 * dt) + right * ((c.sideMovement or 0) * 60 * dt)
+        local target = player.position + move
+        if not castRay(player.position + v3(0, 0, 60), target + v3(0, 0, 60)).hit then
+            player.position = target
+        end
+        M.rays = M.rays - 1
+    end
+end
+
+function M.run(seconds, dt)
+    dt = dt or (1 / 60)
+    for _ = 1, math.floor(seconds / dt + 0.5) do M.step(dt) end
+end
+
+function M.reset(pos, yaw)
+    M.resetWorld()
+    M.water = nil
+    player.position = pos or v3(0, 0, 0)
+    player.rotation = rotZ(yaw or 0)
+    player.vz = 0
+    M.pressed = {}
+    M.pitch = 0
+    M.step()                       -- sample released input
+    M.SM.setState("Idle")
+    M.SkillCheck.clearBotch()
+end
+
+M.resetWorld()
+M.main.engineHandlers.onInit()
+M.main.engineHandlers.onActive()
+return M
