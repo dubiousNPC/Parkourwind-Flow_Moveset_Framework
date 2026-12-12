@@ -107,4 +107,5 @@ call, not a functionality one.
    other state; it called `mwSelf:teleport(...)`, which is global-only and
    would have raised every frame. Still open: it bypasses `core/owned.lua` for
    its Levitate, so a save mid-run strands the effect, and its
-   `DEBUG_MODE = true` prints regardless of the debug setting.
+   `DEBUG_MODE = true` adds its own lines, but only while the debug setting
+   is on (all FLOW logging goes through `core/log.lua`).

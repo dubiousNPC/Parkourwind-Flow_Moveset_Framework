@@ -1,3 +1,9 @@
+v1.4
+
+- tweaked 1st person animations and feedback. improved Rolls and Mantles
+
+- some performance gain, file cleanup
+
 v1.3
 
 - no longer needs AnimRefresh. FLOW keeps its own pose through a first/third person switch, and the pose is back on the very first frame drawn after the switch (with AnimRefresh it blended back in over a few frames)

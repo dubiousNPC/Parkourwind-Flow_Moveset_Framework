@@ -35,6 +35,8 @@ local V2 = {}
 V2.__index = V2
 local function v2(x, y) return setmetatable({ x = x, y = y }, V2) end
 function V2:length() return math.sqrt(self.x ^ 2 + self.y ^ 2) end
+V2.__add = function(a, b) return v2(a.x + b.x, a.y + b.y) end
+V2.__sub = function(a, b) return v2(a.x - b.x, a.y - b.y) end
 
 local Rot = {}
 Rot.__index = Rot
@@ -49,7 +51,7 @@ end
 local util = {
     vector3 = v3, vector2 = v2,
     transform = { rotateZ = rotZ },
-    color = { rgb = function() return {} end },
+    color = { rgb = function() return {} end, rgba = function() return {} end },
     clamp = function(x, a, b) return math.max(a, math.min(b, x)) end,
 }
 M.v3 = v3
@@ -220,9 +222,17 @@ pre['openmw.ui'] = function() return {
     printToConsole = function(t) M.log[#M.log + 1] = t end,
     showMessage = function() end,
     CONSOLE_COLOR = { Default = 0, Error = 1, Success = 2, Info = 3 },
-    TYPE = { Flex = 1, Text = 2 }, ALIGNMENT = { End = 1 },
+    TYPE = { Flex = 1, Text = 2, Container = 3 }, ALIGNMENT = { End = 1 },
     content = function(t) return t end,
-    create = function(l) return { layout = l, update = function() end, destroy = function() end } end,
+    -- M.ui: every element created, with its update and destroy counts
+    create = function(l)
+        local e = { layout = l, updates = 0, destroyed = false }
+        e.update = function(self) self.updates = self.updates + 1 end
+        e.destroy = function(self) self.destroyed = true end
+        M.ui[#M.ui + 1] = e
+        return e
+    end,
+    layers = { indexOf = function() return 1 end, { size = v2(1920, 1080) } },
 } end
 pre['openmw.core'] = function() return {
     getRealTime = function() return M.now end,
@@ -238,6 +248,7 @@ pre['openmw.core'] = function() return {
 } end
 -- needMovement off: the older sims climb from a standstill (test_moves turns it on)
 M.settings = { needMovement = false }
+M.ui = {}
 local subscribers = {}
 function M.setSetting(k, v)
     M.settings[k] = v
@@ -246,6 +257,7 @@ end
 pre['openmw.storage'] = function() return {
     playerSection = function() return {
         get = function(_, k) return M.settings[k] end,
+        set = function(_, k, v) M.setSetting(k, v) end,
         subscribe = function(_, cb) subscribers[#subscribers + 1] = cb end,
     } end,
 } end
@@ -393,11 +405,12 @@ pre['openmw.nearby'] = function() return {
 M.pitch = 0  -- camera pitch, radians, positive = up
 M.override = { movement = false, combat = false, writes = 0 }
 local I = {
+    MWUI = { templates = { boxTransparent = { name = 'boxTransparent' } } },
     Controls = {
         overrideMovementControls = function(b) M.override.movement = b; M.override.writes = M.override.writes + 1 end,
         overrideCombatControls = function(b) M.override.combat = b end,
     },
-    UI = { getMode = function() return nil end },
+    UI = { getMode = function() return nil end, isHudVisible = function() return M.hudVisible ~= false end },
     Settings = { registerPage = function() end, registerGroup = function() end },
     AnimationController = { addTextKeyHandler = function() end,
         addPlayBlendedAnimationHandler = function(f) M.playHandlers[#M.playHandlers + 1] = f end },

@@ -6,6 +6,7 @@
 -- moment ago - or else at the last place they stood idle. No rays in an
 -- ordinary frame: one check (about 10 rays) per finished move.
 local mwSelf = require('openmw.self')
+local Log = require('scripts/Flow/core/log')
 local nearby = require('openmw.nearby')
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -43,16 +44,16 @@ local function rescue(why)
         if spot and (spot - here):length() <= MAX_RESCUE then
             local to = spot + util.vector3(0, 0, 2)
             if Geom.bodyClear(to, OPTS, 10) then
-                core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = to, rotation = mwSelf.rotation })
+                core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = to, rotation = mwSelf.rotation, debug = Log.on() })
                 Safety.rescues = Safety.rescues + 1
                 Safety.lastReason = why
-                print(string.format('[FLOW] safety: the body ended inside the world (%s) - put back %.0f units',
-                    why, (to - here):length()))
+                Log.printf('[FLOW] safety: the body ended inside the world (%s) - put back %.0f units',
+                    why, (to - here):length())
                 return true
             end
         end
     end
-    print('[FLOW] safety: the body ended inside the world (' .. why .. ') and no safe spot was in reach')
+    Log.print('[FLOW] safety: the body ended inside the world (' .. why .. ') and no safe spot was in reach')
     return false
 end
 

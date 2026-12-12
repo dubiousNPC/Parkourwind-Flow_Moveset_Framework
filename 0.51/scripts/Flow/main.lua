@@ -48,7 +48,7 @@ local REGISTERED_STATES = {
 
 local DEBUG_HUD_INTERVAL = 0.1
 local debugTick = H3.every(DEBUG_HUD_INTERVAL)
-local debugWasEnabled = false
+local debugWasEnabled = nil   -- nil until the first active frame
 
 local wasActive = true
 
@@ -162,7 +162,7 @@ local function update(dt)
     if StateManager.getActiveStateName() == "None" then
         EngineSync.init()
         StateManager.init(REGISTERED_STATES)
-        if Anim.verifyGroups then Anim.verifyGroups() end
+        if Anim.verifyGroups and Settings.debugMode() then Anim.verifyGroups() end
         if StateManager.getActiveStateName() == "None" then return end
     end
 
@@ -196,6 +196,8 @@ local function update(dt)
     Safety.tick(dt, StateManager.getActiveStateName())
 
     if debugOn then
+        -- the skeleton report, when debug is switched on mid-game
+        if debugWasEnabled == false and Anim.verifyGroups then Anim.verifyGroups() end
         if debugTick() then
             DebugHUD.update(
                 StateManager.getActiveStateName(),

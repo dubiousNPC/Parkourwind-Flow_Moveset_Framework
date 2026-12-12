@@ -97,7 +97,7 @@ needs: not-present mwSelf
 
 file: scripts/Flow/main.lua
 why: Anim.verifyGroups must stay guarded. Unguarded it raised 'attempt to call field verifyGroups (a nil value)' and took down onUpdate when main.lua and playerAnim.lua came from different builds.
-needs: if Anim.verifyGroups then
+needs: if Anim.verifyGroups and Settings.debugMode() then
 
 file: FLOW_AMF.omwscripts
 why: FLOW no longer depends on AnimRefresh (playerAnim restores its pose from a playBlended handler). Registering it again would run a second restore a few frames after the first.
@@ -730,3 +730,17 @@ file: scripts/Flow/playerAnim.lua
 why: each vault clip has its own first-person tilt, picked when the clip is: pwvault1 leans left, pwvault2 goes over straight, pwvault3 leans right (measured from the third-person keyframes).
 needs: camTilt = { pwvault1 = "vault_left", pwvault2 = "vault_ahead", pwvault3 = "vault_right" },
 needs: if entry.camTilt and entry.camTilt[group] then CamTilt.setProfile(entry.camTilt[group]) end
+
+file: scripts/Flow/core/log.lua
+why: FLOW prints nothing while the Debug HUD setting is off - not warnings, not errors. Every print in scripts/Flow goes through Log (or sits behind Log.on()); the GLOBAL backend gets the setting as `debug` in each FLOW_SnapTo event, since a global script cannot read player settings.
+needs: if Settings.debugMode() then print(...) end
+
+file: scripts/Flow/global/flow_amf_backend.lua
+why: the backend's SnapTo refusals print only when the player's event says debug is on.
+needs: if data.debug then print("[FLOW:Backend] SnapTo refused: nil position") end
+
+file: scripts/Flow/core/debug_hud.lua
+why: unlocked, the HUD must sit on the Modal layer to take the mouse while a menu shows the cursor (TimeHUD's approach); locked, back on the HUD layer with no events. Position saved on release, not on every move (each set fires the settings section's subscribers).
+needs: layer = locked and "HUD" or "Modal"
+needs: if not locked then layout.events = dragEvents() end
+needs: Settings.setDebugHudPos(p.x, p.y)

@@ -6,6 +6,7 @@ local ui = require('openmw.ui')
 local I = require('openmw.interfaces')
 local Anim = require('scripts/Flow/playerAnim')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local Owned = require('scripts/Flow/core/owned')
 local EngineSync = require('scripts/Flow/core/engine_sync')
 local Sfx = require('scripts/Flow/core/sfx')
@@ -108,7 +109,7 @@ function StateManager.init(stateModules)
         if module and module.name and type(module.traits) == "table" then
             StateManager.states[module.name] = module
         else
-            print("[FLOW:Error] state module rejected: needs 'name' and a "
+            Log.print("[FLOW:Error] state module rejected: needs 'name' and a "
                 .. "'traits' table (got name=" .. tostring(module and module.name)
                 .. ", traits=" .. type(module and module.traits) .. ")")
         end
@@ -117,7 +118,7 @@ function StateManager.init(stateModules)
     if StateManager.states["Idle"] then
         StateManager.setState("Idle")
     else
-        print("[FLOW:Error] 'Idle' state not found in registry!")
+        Log.print("[FLOW:Error] 'Idle' state not found in registry!")
     end
 end
 
@@ -125,7 +126,7 @@ end
 function StateManager.setState(nextStateName, payload)
     local nextState = StateManager.states[nextStateName]
     if not nextState then
-        print("[FLOW:Error] Attempted to set invalid state: " .. tostring(nextStateName))
+        Log.print("[FLOW:Error] Attempted to set invalid state: " .. tostring(nextStateName))
         return false
     end
 

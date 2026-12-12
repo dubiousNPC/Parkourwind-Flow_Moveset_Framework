@@ -9,6 +9,7 @@ local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local nearby = require('openmw.nearby')
 local BaseState = require('scripts/Flow/states/base_state')
 local Anim = require('scripts/Flow/playerAnim')
@@ -105,6 +106,7 @@ function LadderState:enter(plan)
         actor = mwSelf,
         position = util.vector3(plan.pos.x, plan.pos.y, mwSelf.position.z) + flat * WALL_OFFSET,
         rotation = util.transform.rotateZ(math.atan2(flat.x, flat.y) + math.pi),
+        debug = Log.on(),
     })
 end
 
@@ -137,6 +139,7 @@ function LadderState:update(dt, syncData, inputData)
                 actor = mwSelf,
                 position = pos + util.vector3(0, 0, TOP_CLEARANCE) - flat * EXIT_PUSH,
                 rotation = mwSelf.rotation,
+                debug = Log.on(),
             })
             return "Idle"
         end

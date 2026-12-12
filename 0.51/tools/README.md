@@ -1,6 +1,6 @@
 # tools/
 
-Seven mechanical checks. None of them needs OpenMW, a Lua interpreter or a
+Eight mechanical checks. None of them needs OpenMW, a Lua interpreter or a
 network connection — they are Python 3 and the mod's own source.
 
 ```sh
@@ -10,6 +10,7 @@ python3 tools/check_sensors.py .
 python3 tools/check_context.py . /path/to/Cod3x
 python3 tools/check_handlers.py .
 python3 tools/check_anims.py .
+python3 tools/check_prints.py .
 python3 tools/check_regressions.py .
 ```
 
@@ -22,6 +23,7 @@ python3 tools/check_sensors.py . && \
 python3 tools/check_context.py . ../Cod3x && \
 python3 tools/check_handlers.py . && \
 python3 tools/check_anims.py . && \
+python3 tools/check_prints.py . && \
 python3 tools/check_regressions.py .
 ```
 
@@ -29,6 +31,12 @@ python3 tools/check_regressions.py .
 
 Each one guards a failure class that has cost a real testing session in this
 project, and that a playtest is bad at catching.
+
+**check_prints.py** — FLOW writes nothing to the log while the Debug HUD
+setting is off. Every `print(` under `scripts/Flow` must be `Log.print` /
+`Log.printf` (`core/log.lua`), or sit behind `Log.on()`,
+`Settings.debugMode()` or, in the GLOBAL backend, the `debug` flag the player
+sends with each event.
 
 **check_syntax.py** — a load error takes an entire script offline, and OpenMW
 reports it once at startup where it is easy to miss. Every such failure this mod

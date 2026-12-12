@@ -11,6 +11,7 @@ local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
 local nearby = require('openmw.nearby')
+local Log = require('scripts/Flow/core/log')
 local BaseState = require('scripts/Flow/states/base_state')
 local SkillCheck = require('scripts/Flow/core/skill_check')
 local Anim = require('scripts/Flow/playerAnim')
@@ -120,7 +121,7 @@ function ShimmyState:update(dt, syncData, inputData)
     if travelled >= STEP_DISTANCE - 1 or timeInState >= STEP_TIME + 0.1 or timeInState >= STEP_TIMEOUT then
         if travelled < STEP_DISTANCE * 0.5 then
             core.sendGlobalEvent('FLOW_SnapTo', {
-                actor = mwSelf, position = step.endPos, rotation = mwSelf.rotation,
+                actor = mwSelf, position = step.endPos, rotation = mwSelf.rotation, debug = Log.on(),
             })
         end
         if climbQueued then

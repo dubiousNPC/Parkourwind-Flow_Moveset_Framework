@@ -12,6 +12,7 @@ local util = require('openmw.util')
 local RollState = require('scripts/Flow/states/roll')
 local InputManager = require('scripts/Flow/core/input')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local AirPose = require('scripts/Flow/core/air_pose')
 local SkillCheck = require('scripts/Flow/core/skill_check')
 local StateManager = require('scripts/Flow/core/state_manager')
@@ -223,7 +224,7 @@ function AirborneState:update(dt, syncData, inputData)
         local landing = { outcome = FallPlan.outcome(margin), highSkill = high }
         AirborneState.lastLanding = string.format("skydive %s%s m%+.0f (c%.0f d%.0f) v%.0f",
             landing.outcome, high and " HIGH" or "", margin, chance or 0, diff or 0, impact)
-        if Settings.debugMode() then print("[FLOW] landing " .. AirborneState.lastLanding) end
+        Log.print("[FLOW] landing " .. AirborneState.lastLanding)
         -- made it, without the skill for a display: an ordinary landing
         if #Anim.landingGroups("knockdown", landing) == 0 then
             if armed then
@@ -249,7 +250,7 @@ function AirborneState:update(dt, syncData, inputData)
         local kind = fellFor >= FALLEN_POSE_TIME and "fallen" or "stumble"
         AirborneState.lastLanding = string.format("botch/%s %s%s m%+.0f (c%.0f d%.0f) v%.0f", kind,
             landing.outcome, high and " HIGH" or "", margin, chance or 0, diff or 0, impact)
-        if Settings.debugMode() then print("[FLOW] landing " .. AirborneState.lastLanding) end
+        Log.print("[FLOW] landing " .. AirborneState.lastLanding)
         return "Stumble", { kind = kind, landing = landing, source = source }
     end
 

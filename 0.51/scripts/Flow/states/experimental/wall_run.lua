@@ -11,6 +11,7 @@ local anim = require('openmw.animation')
 local AnimPriority = require('scripts/Flow/core/anim_priority')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local nearby = require('openmw.nearby')
 
 local WallRunState = BaseState.new("WallRun")
@@ -57,7 +58,7 @@ local function lerp(a, b, t)
 end
 
 local function debugPrint(msg)
-    if DEBUG_MODE then print("[FLOW:WallRun] " .. msg) end
+    if DEBUG_MODE then Log.print("[FLOW:WallRun] " .. msg) end
 end
 
 local function applyGravityHack(enable)
@@ -223,7 +224,7 @@ function WallRunState:update(dt, syncData, inputData)
     -- Found by api_sweep against Cod3x 0.4; latent while WallRun is not
     -- registered in main.lua.
     core.sendGlobalEvent('FLOW_SnapTo', {
-        actor = mwSelf, position = nextPos, rotation = mwSelf.rotation,
+        actor = mwSelf, position = nextPos, rotation = mwSelf.rotation, debug = Log.on(),
     })
 
     -- 5. Camera Tilt
@@ -243,7 +244,7 @@ function WallRunState:update(dt, syncData, inputData)
     if DEBUG_MODE then
         debugTimer = debugTimer + dt
         if debugTimer > DEBUG_INTERVAL then
-            if Settings.debugMode() then print(string.format("[FLOW] WallRun | Z: %.0f | Spd: %.0f | Launch: %s", verticalVelocity, forwardSpeed, tostring(isLaunching))) end
+            if Log.on() then print(string.format("[FLOW] WallRun | Z: %.0f | Spd: %.0f | Launch: %s", verticalVelocity, forwardSpeed, tostring(isLaunching))) end
             debugTimer = 0
         end
     end

@@ -130,16 +130,20 @@ local function onSnapTo(data)
 
     local pos = data.position
     if not pos then
-        print("[FLOW:Backend] SnapTo refused: nil position")
+        if data.debug then print("[FLOW:Backend] SnapTo refused: nil position") end
         return
     end
 
     local dist = (pos - actor.position):length()
     if dist > MAX_SNAP_DISTANCE then
-        print(string.format(
-            "[FLOW:Backend] SnapTo refused: %.0f units is beyond MAX_SNAP_DISTANCE (%d) - " ..
-            "almost certainly a stale or cross-cell coordinate",
-            dist, MAX_SNAP_DISTANCE))
+        -- the player sends its Debug HUD setting along: a global script
+        -- cannot read player settings, and FLOW logs only in debug mode
+        if data.debug then
+            print(string.format(
+                "[FLOW:Backend] SnapTo refused: %.0f units is beyond MAX_SNAP_DISTANCE (%d) - " ..
+                "almost certainly a stale or cross-cell coordinate",
+                dist, MAX_SNAP_DISTANCE))
+        end
         return
     end
 

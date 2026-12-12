@@ -10,6 +10,7 @@ local Anim = {}
 local AnimPriority = require('scripts/Flow/core/anim_priority')
 local CamTilt = require('scripts/Flow/core/cam_tilt')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local PRIORITY_FLOW       = AnimPriority.FLOW
 local PRIORITY_FLOW_MAJOR = AnimPriority.FLOW_MAJOR
 local PRIORITY_SCRIPTED   = AnimPriority.FLOW_SCRIPTED
@@ -256,7 +257,7 @@ local function onEnginePlay()
     if ok then
         Anim.restores = Anim.restores + 1
     else
-        print("[FLOW:Anim] restoring the pose after a model rebuild failed: " .. tostring(err))
+        Log.print("[FLOW:Anim] restoring the pose after a model rebuild failed: " .. tostring(err))
     end
 end
 
@@ -264,7 +265,7 @@ function Anim.registerRebuildRestore()
     if rebuildRegistered then return end
     local ac = I.AnimationController
     if not (ac and ac.addPlayBlendedAnimationHandler) then
-        print("[FLOW:Anim] I.AnimationController.addPlayBlendedAnimationHandler not "
+        Log.print("[FLOW:Anim] I.AnimationController.addPlayBlendedAnimationHandler not "
             .. "found - poses will not survive a first/third-person switch. FLOW "
             .. "needs OpenMW 0.50 or newer.")
         return
@@ -378,7 +379,7 @@ function Anim.verifyGroups()
     verified = true
 
     if not animation.hasGroup then
-        print("[FLOW][anim] animation.hasGroup unavailable - skipping group probe")
+        Log.print("[FLOW][anim] animation.hasGroup unavailable - skipping group probe")
         return
     end
 
@@ -399,7 +400,7 @@ function Anim.verifyGroups()
                 slots[#slots + 1] = { stateName, { entry.group }, entry.startKey, entry.stopKey }
             end
         else
-            print(string.format("[FLOW][anim] MALFORMED GROUPS entry '%s' (%s, expected table)",
+            Log.print(string.format("[FLOW][anim] MALFORMED GROUPS entry '%s' (%s, expected table)",
                 tostring(stateName), type(entry)))
         end
     end
@@ -433,14 +434,14 @@ function Anim.verifyGroups()
         end
         local detail = #notes > 0 and ("  [" .. table.concat(notes, "; ") .. "]") or ""
         if #playable == 0 then
-            print(string.format("[FLOW][anim] %-18s -> UNPLAYABLE%s", label, detail))
+            Log.print(string.format("[FLOW][anim] %-18s -> UNPLAYABLE%s", label, detail))
         else
-            print(string.format("[FLOW][anim] %-18s -> OK %d/%d: %s%s", label,
+            Log.print(string.format("[FLOW][anim] %-18s -> OK %d/%d: %s%s", label,
                 #playable, #alts, table.concat(playable, ", "), detail))
         end
     end
 
-    print(string.format("[FLOW][anim] vanilla   'jump' -> %s",
+    Log.print(string.format("[FLOW][anim] vanilla   'jump' -> %s",
         animation.hasGroup(self, 'jump') and "OK" or "MISSING"))
 end
 
@@ -466,13 +467,15 @@ local function playGroup(stateName, looping, resume)
 
     -- playBlended on an undefined group is a silent no-op; say so once.
     if not groupExists(group) then
-        if not absentWarned[group] then
+        -- warned once, and only while logging is on (so turning debug on
+        -- later still shows it)
+        if Log.on() and not absentWarned[group] then
             absentWarned[group] = true
-            print(string.format("[FLOW][anim] '%s' is not defined on this skeleton "
+            Log.print(string.format("[FLOW][anim] '%s' is not defined on this skeleton "
                 .. "- %s will play nothing", group, stateName))
             if not hintGiven then
                 hintGiven = true
-                print("[FLOW][anim] If FLOW's moves play no animation at all, turn on "
+                Log.print("[FLOW][anim] If FLOW's moves play no animation at all, turn on "
                     .. "'Use additional animation sources' in the OpenMW launcher "
                     .. "(settings.cfg: [Game] use additional anim sources = true).")
             end

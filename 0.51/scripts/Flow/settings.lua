@@ -63,8 +63,26 @@ I.Settings.registerGroup({
         {
             key = "debugMode",
             name = "Debug HUD",
-            description = "Shows the live state/sensor readout on screen. Off by default - the HUD redraws ten times a second, and also forces the sensor to resolve object names it otherwise wouldn't need. Leave off unless diagnosing something.",
+            description = "Shows the live state/sensor readout on screen and turns on FLOW's log lines. Off: FLOW writes nothing to the log at all. Off by default - the HUD redraws ten times a second, and also forces the sensor to resolve object names it otherwise wouldn't need. Leave off unless diagnosing something.",
             default = false, renderer = "checkbox"
+        },
+        {
+            key = "debugHudLock",
+            name = "Lock Debug HUD Position",
+            description = "Off: drag the Debug HUD with the left mouse button whenever the cursor is shown (open any menu, e.g. the inventory). On: it stays put and never takes a click.",
+            default = false, renderer = "checkbox"
+        },
+        {
+            key = "debugHudX",
+            name = "Debug HUD X",
+            description = "Left edge in pixels. -1: the default spot. Dragging the HUD sets this.",
+            default = -1, renderer = "number", argument = { integer = true, min = -1 }
+        },
+        {
+            key = "debugHudY",
+            name = "Debug HUD Y",
+            description = "Bottom edge in pixels. -1: the default spot. Dragging the HUD sets this.",
+            default = -1, renderer = "number", argument = { integer = true, min = -1 }
         },
     }
 })
@@ -364,6 +382,12 @@ return {
     modEnabled = function() return get("modEnabled", true) end,
     disableInInteriors = function() return get("disableInInteriors", false) end,
     debugMode = function() return get("debugMode", false) end,
+    debugHudLock = function() return get("debugHudLock", false) end,
+    debugHudPos = function() return get("debugHudX", -1), get("debugHudY", -1) end,
+    setDebugHudPos = function(x, y)
+        section:set("debugHudX", math.floor(x))
+        section:set("debugHudY", math.floor(y))
+    end,
     backDismount = function()
         local v = stateCache.backDismount
         if v == nil then

@@ -5,6 +5,7 @@ local self = require('openmw.self')
 local util = require('openmw.util')
 local I = require('openmw.interfaces')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
 
@@ -130,12 +131,12 @@ end
 
 function Sensor.registerSharedRay()
     if not I.SharedRay then
-        print("[FLOW:Sensor] I.SharedRay not found - make sure SharedRay is bundled and registered in the omwscripts file.")
+        Log.print("[FLOW:Sensor] I.SharedRay not found - make sure SharedRay is bundled and registered in the omwscripts file.")
         return
     end
 
     if not I.SharedRay.requestDistance then
-        print("[FLOW:Sensor] The SharedRay copy that claimed the interface has no " ..
+        Log.print("[FLOW:Sensor] The SharedRay copy that claimed the interface has no " ..
               "requestDistance (version " .. tostring(I.SharedRay.version) ..
               "). Another mod's build won the registration; FLOW will use whatever " ..
               "distance it casts at.")

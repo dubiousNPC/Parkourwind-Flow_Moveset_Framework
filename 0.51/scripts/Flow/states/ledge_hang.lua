@@ -9,6 +9,7 @@ local nearby = require('openmw.nearby')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
 local Refusal = require('scripts/Flow/core/refusal')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local Body = require('scripts/Flow/core/body')
 local Geom = require('scripts/Flow/core/geom')
 local Sfx = require('scripts/Flow/core/sfx')
@@ -67,7 +68,7 @@ local nextLipCheck = 0
 local lastDir = 0   -- last shimmy step on this ledge; the kick turns that way
 
 local function snapTo(pos, rot)
-    core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = pos, rotation = rot })
+    core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = pos, rotation = rot, debug = Log.on() })
 end
 
 -- Camera not looking clearly down. Taken from the camera's own view vector

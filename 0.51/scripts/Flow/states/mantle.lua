@@ -8,6 +8,7 @@ local util = require('openmw.util')
 local core = require('openmw.core')
 local nearby = require('openmw.nearby')
 local Settings = require('scripts/Flow/settings')
+local Log = require('scripts/Flow/core/log')
 local Sensor = require('scripts/Flow/core/sensor')
 local Geom = require('scripts/Flow/core/geom')
 local Refusal = require('scripts/Flow/core/refusal')
@@ -53,7 +54,7 @@ local probing = false   -- a look-ahead (LedgeHang asking "could I climb from th
 local function refuse(ledge, why)
     if probing then return nil end
     refusal:block(ledge)
-    if Settings.debugMode() then print("[FLOW][mantle] refused: " .. why) end
+    Log.print("[FLOW][mantle] refused: " .. why)
     return nil
 end
 
@@ -80,7 +81,7 @@ function MantleState:canEnter(payload)
         local t = ledge + util.vector3(0, 0, LANDING_BUFFER) + pushDir * push
         if t.z <= startPos.z then why = "target at or below start height"; break end
         local ok, w, floorZ = Geom.standable(t, Body.height(), DEST_FLOOR_PROBE, DEST_FLOOR_TOLERANCE, DEST_RAY_OPTS)
-        if Settings.debugMode() and not ok and not probing then
+        if Log.on() and not ok and not probing then
             print(string.format("[FLOW][mantle] push %d: %s (start %.0f %.0f %.0f, ledge %.0f %.0f %.0f, target %.0f %.0f %.0f, floor %s)", push, w, startPos.x, startPos.y,
                 startPos.z, ledge.x, ledge.y, ledge.z, t.x, t.y, t.z, floorZ and string.format("%.0f", floorZ) or "-"))
         end

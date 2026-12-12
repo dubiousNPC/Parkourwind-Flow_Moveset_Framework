@@ -2,6 +2,7 @@
 -- Soft dependency on h3lp scripts.s3 timers, with local fallbacks.
 local core = require('openmw.core')
 local vfs = require('openmw.vfs')
+local Log = require('scripts/Flow/core/log')
 
 local function tryRequire(path, vfsPath)
     if not vfs.fileExists(vfsPath) then return nil end
@@ -14,7 +15,7 @@ local H3 = {
     available = (h3Every ~= nil),
 }
 
-print("[FLOW:H3] timer backend: " ..
+Log.print("[FLOW:H3] timer backend: " ..
       (H3.available and "h3lp scripts.s3" or "FLOW internal fallback"))
 
 local function fallbackEvery(interval)
