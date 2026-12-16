@@ -500,6 +500,53 @@ engine builds constantly are shield (`Block`), torch (`Torch`) and hit (`Hit`),
 and it never plays at uniform `Scripted` — only mwscript `PlayGroup` and other
 mods' scripted animations do.
 
+## Slopes: lean, Slide, skid (2026-12-14)
+
+`core/slope.lua` checks the grade 4 times a second from FLOW's own position
+(no rays) and owns the Speed share (modifier for a boost, clamped damage for a
+penalty, both through `Owned`).
+
+| Ground | What plays | Speed |
+|---|---|---|
+| 5-12 deg down | `pwleandwn` on the torso (pose, Idle) | up to +7% |
+| any uphill past 5 deg | `pwleanup` on the torso | down to -12% |
+| 12 deg+ down, 2 checks in a row, moving forward | `Slide` state | +7% to +40% on the cubed curve |
+
+**Lean.** `Anim.setPose("SlopeLean", "up"/"down", true)`, mask `Torso` (from
+`Bip01 Spine1`, so the arms keep swinging), priority `AnimPriority.LEAN`
+(Hit on the torso: under Weapon, so a drawn weapon or torch takes it back).
+Only in Idle, and only if the pose slot is free or already the lean.
+
+**Slide** (`states/slide.lua`, overrides movement). Severity =
+((grade - 0.21) / 0.57)^3 + 0.04 per second on steep ground, capped at 1:
+
+| Severity | Clip |
+|---|---|
+| 0 | `pwstagger1` |
+| 0.25 | `pwstagger2` |
+| 0.5 | `pwstagger3` |
+| 0.8 | `pwskid1` |
+
+- One step per check. Before each step up, a stumble roll
+  (`SkillCheck.stumbleChance`, moves `SlideStagger2/3`, `SlideSkid`; no
+  fatigue, off with Stumbles off). A failed roll plays `falling` looped over
+  the whole body (the tumble) instead, and ends in a `Stumble` with the
+  `Slide` botch set once the ground is flat (or after 8 s). A tumble that
+  leaves the ground botches into Airborne.
+- Staggers follow the keys: released, turned away (2 checks under ~10 deg) or
+  Jump gives Idle at once.
+- The skid carries on with no key (movement written as 1); Jump or Sneak ends
+  it; 2 flat checks play `pwskidout` once (stands for 1.23 s), then Idle.
+- The clips' playback is run speed / root speed (`Anim.SLIDE_ROOT`), set on
+  each check with `animation.setSpeed`. With "player movement ignores
+  animation" off (default) the root motion carries the player at that speed;
+  on, the controls do. Measured 1.05-1.08 x run speed both ways.
+- The stagger clips' root stalls ~0.3 s per cycle (authored), so a check
+  without a reading keeps the last grade in the Slide, for up to 1.5 s.
+- Beast races: no Slide (the kna export has its travel on the pelvis, so with
+  root motion driving the player would stand still); lean and speed only.
+- Settings (Feel): Slope Momentum, Steep Slopes: Stagger and Skid.
+
 ## Writing a state
 
 `states/base_state.lua` is the contract. In short:
@@ -551,15 +598,18 @@ if I.Flow then I.Flow.resume('MyMod') end   -- after releasing it
 
 | member | |
 |---|---|
-| `version` | `1` |
+| `version` | `5` (v1 had the members above `thrown`) |
 | `yield(owner)` | stand down to Idle now, and stay there until every owner resumes |
 | `resume(owner)` | release this owner's yield; an owner that never yielded is a no-op |
 | `isYielded()` | any owner holding |
 | `getState()` | the active state's name |
+| `slope()` / `setSlope(v)` / `resetSlope()` / `setStumbleRoll(fails)` | tests: slope state (`state`, `grade`, `severity`, `slide` mode, `lastRoll`); switch it; force the Slide's stumble rolls to fail |
+| `thrown(data)` | v5: another mod has put the player on the ground hard (WhyWalk: thrown from a mount); FLOW plays the fall. `data = { bearing, impact, highSkill, source }`: `bearing` is the world yaw the body travels, in radians (`math.atan2(dx, dy)`), `impact` 0..1. Planned like a knocked-down landing, by direction: high skill and impact under 0.66 tumble, otherwise a fall and getting up; 0.66 and over is the severe fall. Returns true when FLOW took it, false while yielded. |
 
 A script that cannot depend on the interface, a global one for example, sends
 `player:sendEvent('Flow_Yield', { owner = 'MyMod', yield = true })` and the same
-with `yield = false`.
+with `yield = false`. `Flow_Thrown` with the same table as `thrown` does the same as the
+call (no answer comes back).
 
 - **Yield before writing `overrideMovementControls`.** The flag is one value
   shared by every mod. Standing down releases FLOW's own hold on it, and that

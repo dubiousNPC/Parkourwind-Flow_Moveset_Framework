@@ -43,7 +43,8 @@ check("floating swimmer -> Underwater", M.state() == "Underwater", M.state())
 local w = I.Flow.getWater()
 check("I.Flow.getWater: swimming, at the surface, depth ~125", w.swimming and w.atSurface and math.abs(w.depth - 125) < 5,
     string.format("swim=%s surf=%s depth=%s", tostring(w.swimming), tostring(w.atSurface), tostring(w.depth)))
-check("I.Flow version 4", I.Flow.version == 4 and I.Flow.getRebuildRestores() ~= nil, I.Flow.version)
+check("I.Flow.thrown present (v5)", type(I.Flow.thrown) == "function")
+check("I.Flow version 5", I.Flow.version == 5 and I.Flow.getRebuildRestores() ~= nil, I.Flow.version)
 
 print("[2] no Roll and no skydive in the water")
 sea(nil)

@@ -159,7 +159,9 @@ function Sensor.reset()
     d.debugReason = "Not asked"
 end
 
-function Sensor.update(dt, inputIntents, syncData)
+-- forward: optional flat unit facing to scan along (I.Flow.findMantle, from a
+-- rope); the actor's own facing otherwise.
+function Sensor.update(dt, inputIntents, syncData, forward)
     Sensor.data.interaction = "None"
     Sensor.data.tooHigh = false
     Sensor.data.targetPos = nil
@@ -174,7 +176,7 @@ function Sensor.update(dt, inputIntents, syncData)
 
     local pos = self.object.position
     local rot = self.object.rotation
-    local forward = getForwardVector(rot)
+    forward = forward or getForwardVector(rot)
 
     local reachScale = Settings.reachScale()
     local dynamicReach = Sensor.BASE_REACH * reachScale + (syncData.forwardVelocity * Sensor.VELOCITY_FACTOR)

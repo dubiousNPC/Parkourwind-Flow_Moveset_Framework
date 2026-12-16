@@ -9,6 +9,7 @@ local Sensor = require('scripts/Flow/core/sensor')
 local SensorExt = require('scripts/Flow/core/optional/sensor_ext')
 local DebugHUD = require('scripts/Flow/core/debug_hud')
 local Owned = require('scripts/Flow/core/owned')
+local Slope = require('scripts/Flow/core/slope')
 local Anim = require('scripts/Flow/playerAnim')
 local Settings = require('scripts/Flow/settings')
 local H3 = require('scripts/Flow/core/h3lp_compat')
@@ -25,11 +26,14 @@ local ShimmyState = require('scripts/Flow/states/shimmy')
 local WallBoostState = require('scripts/Flow/states/wall_boost')
 local StumbleState = require('scripts/Flow/states/stumble')
 local UnderwaterState = require('scripts/Flow/states/underwater')
+local SlideState = require('scripts/Flow/states/slide')
 local Surface = require('scripts/Flow/core/surface')
 local Safety = require('scripts/Flow/core/safety')
 local CamTilt = require('scripts/Flow/core/cam_tilt')
 local Sfx = require('scripts/Flow/core/sfx')
 local SkillCheck = require('scripts/Flow/core/skill_check')
+local FallPick = require('scripts/Flow/core/fall_pick')
+local util = require('openmw.util')
 
 local REGISTERED_STATES = {
     IdleState,
@@ -44,6 +48,7 @@ local REGISTERED_STATES = {
     WallJumpState,
     StumbleState,
     UnderwaterState,
+    SlideState,
 }
 
 local DEBUG_HUD_INTERVAL = 0.1
@@ -214,15 +219,107 @@ end
 
 -- After everything that may play a clip this frame, so a rebuild in the next
 -- frame's world update knows what was on (playerAnim.registerRebuildRestore).
+local function slopeState() return StateManager.getActiveStateName() end
+Slope.enterSlide = function() return StateManager.setState("Slide") == true end
+
 local function onUpdate(dt)
     update(dt)
     Anim.tick()
+    Slope.tick(dt, slopeState)
+end
+
+-- THROWN (2026-12-12): another mod puts the player on the ground hard (WhyWalk:
+-- thrown from a mount) and asks FLOW for the fall. It is planned like the
+-- engine's knockdown after a landing (the "falldown" kind, sets 1-3 by the
+-- direction thrown): with high skill and a lighter hit an acrobatic tumble,
+-- otherwise a fall and getting up; impact >= 0.66 is the severe fall. (Not
+-- the "knockdown" kind: a failed skydive landing always plays the face-down
+-- set 101 and never reads highSkill.)
+-- data = { bearing = world yaw the body travels (radians, 0 = +Y, clockwise:
+-- math.atan2(dx, dy)), impact = 0..1, highSkill = bool, source = owner }.
+-- Returns true when FLOW took it (not while yielded). The Stumbles setting
+-- is about botched moves, so it does not refuse a throw. The landing planner wants the travel bearing in degrees off
+-- the facing (0 ahead, +90 right), as Airborne gives it; no bearing falls
+-- straight.
+local function thrown(data)
+    data = type(data) == "table" and data or {}
+    if isYielded() then return false end
+    local impact = tonumber(data.impact) or 0.5
+    local yaw = tonumber(data.bearing)
+    local rel = nil
+    if yaw then
+        local f = self.rotation:apply(util.vector3(0, 1, 0))
+        rel = FallPick.bearing(math.sin(yaw), math.cos(yaw), f.x, f.y)
+    end
+    Anim.overrideFallContext(rel or false, impact >= 0.66, impact)
+    local high = data.highSkill == true
+    local outcome = (impact >= 0.66) and "severe" or (high and "close" or "fail")
+    local took = StateManager.setState("Stumble", { kind = "falldown",
+        landing = { outcome = outcome, highSkill = high } }) == true
+    -- refused: the override must not leak into the next ordinary landing
+    if not took then Anim.overrideFallContext(nil) end
+    return took
+end
+
+-- MANTLE FOR A HOLDER (2026-12-16): a mod that holds the player against a
+-- wall (Rope Arrow at a rope's top) asks FLOW to climb off with its own Mantle,
+-- the same move and destination checks as a mantle from a hang.
+--
+--   local plan = I.Flow.findMantle({ yaw = viewYaw })   -- may be yielded
+--   if plan then <let go of the player>; I.Flow.resume(me)
+--       if I.Flow.mantle(plan) then ... end end
+--
+-- findMantle looks, changes nothing and may be called while yielded. It runs
+-- the hang's lip probe (a lip 0.78-1.38 body heights above the feet: a hand
+-- hold), then the ground sensor (a lower top), along `yaw` (world yaw,
+-- radians; the actor's facing if absent), and keeps the lip only if Mantle's
+-- full destination check passes from where the player is. Returns
+-- { ledge = vector3 } or nil and a reason. Gates: the Mantle setting only.
+-- mantle({ ledge }) enters Mantle on that lip, vouched like a hang's; not
+-- while yielded. Returns true, or false and a reason (refused, too tired).
+local function findMantle(data)
+    data = type(data) == "table" and data or {}
+    if not Settings.stateEnabled("Mantle") then return nil, "Mantle is disabled" end
+    local yaw = tonumber(data.yaw)
+    local forward = yaw and util.transform.rotateZ(yaw):apply(util.vector3(0, 1, 0))
+        or util.transform.rotateZ(self.rotation:getYaw()):apply(util.vector3(0, 1, 0))
+    local from = self.position
+    local lip, why = SensorExt.probeLip(from, forward)
+    if not lip then
+        -- the ground sensor writes its shared table; keep what FLOW last saw
+        local saved = {}
+        for k, v in pairs(Sensor.data) do saved[k] = v end
+        Sensor.update(0, nil, { forwardVelocity = 0 }, forward)
+        if Sensor.data.interaction == "Mantle" then lip = Sensor.data.targetPos
+        else why = why .. "; " .. tostring(Sensor.data.debugReason) end
+        for k in pairs(Sensor.data) do Sensor.data[k] = saved[k] end
+    end
+    if not lip then return nil, why end
+    if not MantleState.climbableFrom(lip, from) then return nil, "no room to climb onto it" end
+    return { ledge = lip }
+end
+
+local function mantle(data)
+    if isYielded() then return false, "yielded" end
+    local ledge = type(data) == "table" and data.ledge or nil
+    if ledge == nil then
+        local plan, why = findMantle(data)
+        if not plan then return false, why end
+        ledge = plan.ledge
+    end
+    if StateManager.setState("Mantle", { ledge = ledge, vouched = true }) ~= true then
+        return false, "refused"
+    end
+    return true
 end
 
 return {
     interfaceName = "Flow",
     interface = {
-        version = 4,
+        version = 6,
+        thrown = thrown,
+        findMantle = findMantle,
+        mantle = mantle,
         yield = yield,
         resume = resume,
         isYielded = isYielded,
@@ -234,6 +331,17 @@ return {
         getLastAttempt = function() return SkillCheck.last end,
         -- poses replayed inside a model rebuild (a view switch); tests
         getRebuildRestores = function() return Anim.restores end,
+        -- slope momentum and the Slide; tests
+        slope = function()
+            local m, st = SlideState.mode()
+            return { state = Slope.state(), grade = Slope.grade, severity = Slope.severity,
+                slide = StateManager.getActiveStateName() == "Slide" and (m .. ":" .. st) or nil,
+                lastRoll = SlideState.lastRoll }
+        end,
+        -- tests: true makes every stumble roll fail (any chance above 0)
+        setStumbleRoll = function(fails) SkillCheck.random = fails and function() return 0 end or math.random end,
+        setSlope = function(v) Slope.override = v; if v == false then Slope.reset() end end,
+        resetSlope = function() Slope.reset() end,
         getWater = function()
             return {
                 swimming = Surface.swimming(),
@@ -244,6 +352,7 @@ return {
         end,
     },
     eventHandlers = {
+        Flow_Thrown = function(data) thrown(data) end,
         Flow_Yield = function(data)
             if type(data) ~= "table" or data.owner == nil then return end
             if data.yield == false then resume(data.owner) else yield(data.owner) end

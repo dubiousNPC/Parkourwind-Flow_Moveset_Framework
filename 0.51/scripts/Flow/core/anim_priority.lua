@@ -31,6 +31,17 @@ return {
         [BG.RightArm] = P.Scripted,
     },
 
+    -- The slope lean (torso only, over the run). UNDER Weapon on the torso, so
+    -- a drawn weapon, a torch or an attack takes the torso back; Hit, not
+    -- Movement, so it outranks the run it bends. Not uniform: the engine's hit
+    -- recoil plays at uniform Hit and would erase a uniform Hit tuple.
+    LEAN = {
+        [BG.LowerBody] = P.Jump,
+        [BG.Torso] = P.Hit,
+        [BG.LeftArm] = P.Hit,
+        [BG.RightArm] = P.Hit,
+    },
+
     -- Committed poses (hang, ladder, roll...). Not uniform Block: that is the
     -- tuple "shield" plays at, so raising a shield deleted these poses.
     -- LowerBody is Torch, NOT Weapon: upperBodyReady() is false while any

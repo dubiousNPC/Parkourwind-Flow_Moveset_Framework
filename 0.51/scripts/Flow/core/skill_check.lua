@@ -25,6 +25,11 @@ local MOVES = {
     WallBoost = { fatigue = 10, risk = 1.2 },
     -- a kick off a sheer wall into a second jump: the dearest, the riskiest
     WallJump  = { fatigue = 14, risk = 1.6 },
+    -- running down a steep slope: each step up the stages (stagger 2, 3, the
+    -- skid) rolls before it starts; no fatigue of its own, the run pays
+    SlideStagger2 = { fatigue = 0, risk = 0.8 },
+    SlideStagger3 = { fatigue = 0, risk = 1.0 },
+    SlideSkid     = { fatigue = 0, risk = 1.3 },
 }
 SkillCheck.MOVES = MOVES
 

@@ -119,24 +119,13 @@ function SensorExt.reset()
     d.debugReason = "Not asked"
 end
 
-function SensorExt.updateLedgeHang(dt, inputIntents, syncData)
-    SensorExt.data.interaction = "None"
-    SensorExt.data.targetPos = nil
-    SensorExt.data.wallDist = 0
-    SensorExt.data.debugReason = ""
-    SensorExt.data.wallNormal = nil
-
-    if not Settings.stateEnabled("LedgeHang") then
-        SensorExt.data.debugReason = "Disabled"
-        return
-    end
-
-    if syncData.isGrounded then return end
-
-    local pos = self.object.position
-    local rot = self.object.rotation
-    local forward = getForwardVector(rot)
-    local right = getRightVector(rot)
+-- The lip a hang would take: a wall ahead at the hands' band, a level top
+-- over it within the grab band, and 80 units clear above that top. From `pos`
+-- (the feet) along `forward` (flat, unit). Returns lip, wallNormal, distance,
+-- or nil and the reason. No gates: updateLedgeHang adds its own (the
+-- LedgeHang setting, airborne), and I.Flow.findMantle asks from a rope.
+function SensorExt.probeLip(pos, forward)
+    local right = util.vector3(forward.y, -forward.x, 0)
 
     -- The wall face, at the probe height first and then lower: a lip in the
     -- lower part of the band sits BELOW the probe height, so that one ray
@@ -164,38 +153,45 @@ function SensorExt.updateLedgeHang(dt, inputIntents, syncData)
     local lipDest = lipOrigin - util.vector3(0, 0, SensorExt.ledgeDrop())
 
     local lipRes = nearby.castRay(lipOrigin, lipDest, WORLD_RAY_OPTS)
+    if not lipRes.hit then return nil, "no lip" end
+    if lipRes.hitNormal:dot(util.vector3(0, 0, 1)) <= 0.7 then return nil, "lip too steep" end
 
-    if lipRes.hit then
-        local slope = lipRes.hitNormal:dot(util.vector3(0, 0, 1))
+    -- Lifted off the lip: a ray starting on it hits it (Geom.SURFACE_LIFT).
+    local lipHit = lipRes.hitPos + util.vector3(0, 0, Geom.SURFACE_LIFT)
+    local up80 = util.vector3(0, 0, 80)
+    local sideOff = right * 25
+    for i = 1, 3 do
+        local cStart
+        if i == 1 then cStart = lipHit
+        elseif i == 2 then cStart = lipHit + sideOff
+        else cStart = lipHit - sideOff end
+        local cRes = nearby.castRay(cStart, cStart + up80, RAY_OPTS)
+        if cRes.hit then return nil, "no room above the lip" end
+    end
+    return lipRes.hitPos, wallRes.hit and wallRes.hitNormal or -forward, (lipRes.hitPos - pos):length()
+end
 
-        if slope > 0.7 then
-            local isClear = true
-            -- Lifted off the lip: a ray starting on it hits it (Geom.SURFACE_LIFT).
-            local lipHit = lipRes.hitPos + util.vector3(0, 0, Geom.SURFACE_LIFT)
-            local up80 = util.vector3(0, 0, 80)
-            local sideOff = right * 25
-            for i = 1, 3 do
-                local cStart
-                if i == 1 then cStart = lipHit
-                elseif i == 2 then cStart = lipHit + sideOff
-                else cStart = lipHit - sideOff end
-                local cRes = nearby.castRay(cStart, cStart + up80, RAY_OPTS)
-                if cRes.hit then isClear = false; break end
-            end
+function SensorExt.updateLedgeHang(dt, inputIntents, syncData)
+    SensorExt.data.interaction = "None"
+    SensorExt.data.targetPos = nil
+    SensorExt.data.wallDist = 0
+    SensorExt.data.debugReason = ""
+    SensorExt.data.wallNormal = nil
 
-            if isClear then
-                SensorExt.data.interaction = "LedgeHang"
-                SensorExt.data.targetPos = lipRes.hitPos
-                SensorExt.data.wallDist = (lipRes.hitPos - pos):length()
-                SensorExt.data.debugReason = "Hangable"
+    if not Settings.stateEnabled("LedgeHang") then
+        SensorExt.data.debugReason = "Disabled"
+        return
+    end
 
-                if wallRes.hit then
-                    SensorExt.data.wallNormal = wallRes.hitNormal
-                else
-                    SensorExt.data.wallNormal = -forward
-                end
-            end
-        end
+    if syncData.isGrounded then return end
+
+    local lip, normal, dist = SensorExt.probeLip(self.object.position, getForwardVector(self.object.rotation))
+    if lip then
+        SensorExt.data.interaction = "LedgeHang"
+        SensorExt.data.targetPos = lip
+        SensorExt.data.wallDist = dist
+        SensorExt.data.debugReason = "Hangable"
+        SensorExt.data.wallNormal = normal
     end
 end
 

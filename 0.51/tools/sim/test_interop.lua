@@ -345,5 +345,63 @@ check("a knockdown after a 300-unit drop (under fFallDamageDistanceMin) is not t
 local heavy = dropWith(1200, function() M.knockedDown = true; M.encumbrance = 150 end)
 check("over-encumbered (canMove false for that) is not a fall knockdown", not has(heavy, "Stumble"), table.concat(heavy, ">"))
 
+print("[11] thrown from a mount (I.Flow.thrown / Flow_Thrown, v5)")
+-- WhyWalk resumes FLOW at the dismount, then sends WhyWalk_Thrown; the player
+-- script calls I.Flow.thrown{ bearing = world yaw (atan2(dx, dy)), impact, highSkill }.
+local function throwOnce(data)
+    M.reset(v3(0, 0, 0), 0)        -- facing +Y
+    M.run(0.3)
+    M.anim.played = {}
+    local took = F.thrown(data)
+    local st = M.state()
+    local sts = { st }
+    for _ = 1, 900 do
+        M.step()
+        if sts[#sts] ~= M.state() then sts[#sts + 1] = M.state() end
+        if M.state() == "Idle" and #sts > 1 then break end
+    end
+    local clips = {}
+    for _, e in ipairs(M.anim.played) do clips[#clips + 1] = type(e) == "table" and e.group or e end
+    return took, st, sts, clips
+end
+local function any(clips, pat) for _, g in ipairs(clips) do if g:find(pat) then return g end end end
+-- thrown to the right of the facing (+X): world yaw +90 deg
+local took, st, sts, clips = throwOnce({ bearing = math.pi / 2, impact = 0.4, highSkill = false })
+check("thrown: FLOW takes it, Stumble", took == true and st == "Stumble", tostring(took) .. " " .. st)
+check("thrown right, low skill: set 1 right fall, then getting up", any(clips, "^pwfall1a$") and any(clips, "^pwfall1up$"), table.concat(clips, ","))
+check("thrown: back to Idle afterwards", sts[#sts] == "Idle", table.concat(sts, ">"))
+took, st, sts, clips = throwOnce({ bearing = math.pi / 2, impact = 0.4, highSkill = true })
+check("thrown right, high skill: an acrobatic tumble", any(clips, "^pwfall3"), table.concat(clips, ","))
+check("high skill: no skydive set 101", not any(clips, "^pwfall101"), table.concat(clips, ","))
+took, st, sts, clips = throwOnce({ bearing = math.pi, impact = 0.4, highSkill = false })
+check("thrown backwards (world -Y): set 2", any(clips, "^pwfall2"), table.concat(clips, ","))
+took, st, sts, clips = throwOnce({ bearing = -math.pi / 2, impact = 0.9, highSkill = true })
+check("hard throw: a severe or failed landing even with high skill", any(clips, "[de]s$") and any(clips, "up$"), table.concat(clips, ","))
+-- the bearing is relative to the facing: facing +X, a throw to world +X is ahead
+M.reset(v3(0, 0, 0), math.pi / 2); M.run(0.3); M.anim.played = {}
+F.thrown({ bearing = math.pi / 2, impact = 0.4 })
+clips = {}
+for _ = 1, 30 do M.step() end
+for _, e in ipairs(M.anim.played) do clips[#clips + 1] = type(e) == "table" and e.group or e end
+check("bearing is taken off the facing (facing +X, thrown +X: forward)", any(clips, "^pwfall1") and not any(clips, "^pwfall2"), table.concat(clips, ","))
+settle()
+-- refused while yielded, and the override does not leak into the next landing
+F.yield("WW")
+check("thrown while yielded: refused", F.thrown({ bearing = math.pi, impact = 0.9 }) == false and M.state() == "Idle")
+F.resume("WW")
+M.setSetting("skillChecks", false)
+M.anim.played = {}
+check("Stumbles off does not refuse a throw", F.thrown({ impact = 0.4 }) == true)
+M.setSetting("skillChecks", nil)
+clips = {}
+for _ = 1, 30 do M.step() end
+for _, e in ipairs(M.anim.played) do clips[#clips + 1] = type(e) == "table" and e.group or e end
+check("no bearing: drawn from the forward falls (set 1)", any(clips, "^pwfall1[abc]$") and not any(clips, "^pwfall2"), table.concat(clips, ","))
+settle()
+M.reset(v3(0, 0, 0), 0); M.run(0.3)
+M.main.eventHandlers.Flow_Thrown({ bearing = 0, impact = 0.5 })
+check("Flow_Thrown event does the same", M.state() == "Stumble", M.state())
+settle()
+
 print(string.format("\n%d passed, %d failed", pass, fail))
 if fail > 0 then os.exit(1) end

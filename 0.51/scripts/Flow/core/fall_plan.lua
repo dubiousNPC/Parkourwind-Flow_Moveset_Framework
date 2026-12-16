@@ -72,6 +72,10 @@ Plan.BOTCH = {
     Mantle    = { fail = { "pwfall1c", "pwfall1a", "pwfall1b", "pwfall2c" },
                   severe = { "pwfall1ds", "pwfall2ds" },
                   high = { "pwfall3es", "pwfall1c", "pwfall2c" } },
+    -- lost the feet running down a steep slope: pitched forward, down it
+    Slide     = { fail = { "pwfall1c", "pwfall1a", "pwfall1b" },
+                  severe = { "pwfall1ds" },
+                  high = { "pwfall3es", "pwfall1a", "pwfall1b" } },
     -- kicked back off the wall
     WallBoost = { fail = { "pwfall2c", "pwfall2a", "pwfall2b" },
                   severe = { "pwfall2ds" },

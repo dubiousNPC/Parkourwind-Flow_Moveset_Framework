@@ -2,6 +2,7 @@
 -- Animation controller. The only file where group names appear.
 local self = require('openmw.self')
 local animation = require('openmw.animation')
+local types = require('openmw.types')
 local camera = require('openmw.camera')
 local I = require('openmw.interfaces')
 
@@ -14,6 +15,7 @@ local Log = require('scripts/Flow/core/log')
 local PRIORITY_FLOW       = AnimPriority.FLOW
 local PRIORITY_FLOW_MAJOR = AnimPriority.FLOW_MAJOR
 local PRIORITY_SCRIPTED   = AnimPriority.FLOW_SCRIPTED
+local PRIORITY_LEAN       = AnimPriority.LEAN
 
 -- Fall clips: chosen by the authored layout (core/fall_plan.lua); the
 -- measured manifest (core/fall_clips.lua) supplies their lengths.
@@ -116,6 +118,43 @@ local GROUPS = {
         stopKey = "stop",
     },
 
+    -- Slope lean (core/slope.lua): a still pose on the torso over the run. The
+    -- torso group starts at Bip01 Spine1, so the arms keep swinging; the
+    -- clips have no loop keys, so start..stop looped.
+    SlopeLean = {
+        variants = { up = "pwleanup", down = "pwleandwn" },
+        speed = 1,
+        priority = PRIORITY_LEAN,
+        blendMask = animation.BLEND_MASK.Torso,
+        startKey = "start",
+        stopKey = "stop",
+    },
+
+    -- Running down a steep slope (states/slide.lua). Full body, so the clip's
+    -- root motion carries the player whenever "player movement ignores
+    -- animation" is off: playback is set to run speed / the clip's own root
+    -- speed (Anim.SLIDE_ROOT), and the speed stays the Speed attribute's
+    -- either way. `falling` has a malformed "falling:start" key, so it plays
+    -- from its loop keys.
+    Slide = {
+        variants = { stagger1 = "pwstagger1", stagger2 = "pwstagger2", stagger3 = "pwstagger3",
+                     skid = "pwskid1", tumble = "falling", skidout = "pwskidout" },
+        variantStartKey = { tumble = "loop start" },
+        variantStopKey = { tumble = "loop stop" },
+        variantSpeed = {
+            stagger1 = function() return Anim.slidePlayback("stagger1") end,
+            stagger2 = function() return Anim.slidePlayback("stagger2") end,
+            stagger3 = function() return Anim.slidePlayback("stagger3") end,
+            skid = function() return Anim.slidePlayback("skid") end,
+            tumble = function() return Anim.slidePlayback("tumble") end,
+        },
+        speed = 1,
+        priority = PRIORITY_FLOW_MAJOR,
+        blendMask = animation.BLEND_MASK.All,
+        startKey = "start",
+        stopKey = "stop",
+    },
+
     -- "stumble" after a botched manoeuvre; "knockdown" after a skydive and
     -- "fallen" after a botched fall that showed the Falling pose
     Stumble   = {
@@ -148,7 +187,21 @@ end
 
 local fallProvider = nil
 function Anim.setFallContextProvider(fn) fallProvider = fn end
+-- One landing's context given from outside (a throw from a mount: I.Flow.thrown),
+-- used by the next plan instead of the provider's. bearing in degrees off the
+-- facing, or false for none (a straight fall); nil clears the override.
+local fallOverride = nil
+function Anim.overrideFallContext(bearing, heavy, impact)
+    if bearing == nil then fallOverride = nil; return end
+    fallOverride = { bearing = bearing or nil, heavy = heavy, impact = impact }
+end
 local function refreshFallContext()
+    if fallOverride then
+        local o = fallOverride
+        fallOverride = nil
+        Anim.setFallContext(o.bearing, o.heavy, o.impact)
+        return
+    end
     if fallProvider then Anim.setFallContext(fallProvider()) end
 end
 
@@ -580,6 +633,32 @@ end
 function Anim.clearPose()
     lastRequest = nil
     stopCurrent()
+end
+
+-- The pose slot's owner and variant ("SlopeLean", "down"), or nil.
+function Anim.pose()
+    if not lastRequest then return nil end
+    return lastRequest.state, lastVariant[GROUPS[lastRequest.state]]
+end
+
+-- Root travel of the slide clips, units/s at playback 1 (the 2026-12-14
+-- export, human skeleton; measured with assets/checkers kflib). Playback =
+-- run speed / this keeps the clip's feet on the ground and, with root motion
+-- driving, the player at run speed.
+Anim.SLIDE_ROOT = { stagger1 = 357, stagger2 = 375, stagger3 = 342, skid = 375, tumble = 140 }
+local SLIDE_PLAYBACK_MIN, SLIDE_PLAYBACK_MAX = 0.4, 2.5
+
+function Anim.slidePlayback(variant)
+    local root = Anim.SLIDE_ROOT[variant]
+    if not root then return 1 end
+    local run = types.Actor.getRunSpeed(self)
+    return math.max(SLIDE_PLAYBACK_MIN, math.min(SLIDE_PLAYBACK_MAX, run / root))
+end
+
+-- Re-time the clip now playing (no restart). One engine call; the caller
+-- does it on a check, not every frame.
+function Anim.setPlaybackSpeed(speed)
+    if currentGroup and animation.setSpeed then animation.setSpeed(self, currentGroup, speed) end
 end
 
 function Anim.tickChain()

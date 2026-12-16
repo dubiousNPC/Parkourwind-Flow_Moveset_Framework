@@ -5,7 +5,7 @@ local mwSelf = require('openmw.self')
 
 local Owned = {}
 
-local held = { effects = {}, attributes = {}, skills = {} }
+local held = { effects = {}, attributes = {}, skills = {}, damage = {} }
 
 local function bump(t, key, amount)
     local v = (t[key] or 0) + amount
@@ -25,6 +25,29 @@ end
 local function applySkill(id, amount)
     local stat = types.NPC.stats.skills[id](mwSelf)
     stat.modifier = stat.modifier + amount
+end
+
+-- Attribute damage, never below 0: the Lua setter restores all damage then
+-- applies the new value, and AttributeValue::restore() returns early when damage
+-- is <= 0 - so a negative damage can never be cleared again (measured: +5 Speed
+-- stuck for good). Returns what was actually applied; a Restore Attribute can
+-- heal ours in between, so removal clamps rather than going negative.
+local function applyDamage(id, amount)
+    local stat = types.Actor.stats.attributes[id](mwSelf)
+    local before = stat.damage
+    local after = math.max(0, before + amount)
+    stat.damage = after
+    return after - before
+end
+
+function Owned.attributeDamage(id, amount)
+    local done = applyDamage(id, amount)
+    bump(held.damage, id, done)
+    return done
+end
+
+function Owned.held(kind, id)
+    return held[kind][id] or 0
 end
 
 function Owned.effect(effectId, amount, arg)
@@ -52,7 +75,8 @@ function Owned.undo(saved)
     for key, amount in pairs(saved.effects or {}) do applyEffect(key, -amount) end
     for id, amount in pairs(saved.attributes or {}) do applyAttribute(id, -amount) end
     for id, amount in pairs(saved.skills or {}) do applySkill(id, -amount) end
-    held = { effects = {}, attributes = {}, skills = {} }
+    for id, amount in pairs(saved.damage or {}) do applyDamage(id, -amount) end
+    held = { effects = {}, attributes = {}, skills = {}, damage = {} }
 end
 
 return Owned

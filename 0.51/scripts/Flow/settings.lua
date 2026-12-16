@@ -276,6 +276,18 @@ I.Settings.registerGroup({
             description = "First person only.",
             default = true, renderer = "checkbox"
         },
+        {
+            key = "slopeMomentum",
+            name = "Slope Momentum",
+            description = "Running downhill builds speed a little at a time and leans you back; running uphill slows you a little and leans you forward. Checked a few times a second, no extra rays.",
+            default = true, renderer = "checkbox"
+        },
+        {
+            key = "slopeStagger",
+            name = "Steep Slopes: Stagger and Skid",
+            description = "With Slope Momentum on: running down very steep ground staggers, faster and harder the longer and steeper it goes, and ends in a skid (Jump or Sneak to stop it). Each step up can stumble you into a fall. Not for beast races yet.",
+            default = true, renderer = "checkbox"
+        },
     }
 })
 
@@ -435,6 +447,8 @@ return {
     soundVolume = function() return math.min(1, math.max(0, feel("soundVolume", 0.8))) end,
     soundDeny = function() return feel("soundDeny", false) end,
     cameraTilt = function() return feel("cameraTilt", true) end,
+    slopeMomentum = function() return feel("slopeMomentum", true) end,
+    slopeStagger = function() return feel("slopeStagger", true) end,
 
     stateEnabled = stateEnabled,
 }

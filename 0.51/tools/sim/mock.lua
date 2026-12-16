@@ -148,7 +148,34 @@ function player:teleport(cell, pos, opts)
 end
 M.player = player
 
+-- An attribute with the engine's own rules (mwmechanics/stat.cpp,
+-- mwlua/stats.cpp), measured in 0.52 by attr_modifier_dmg:
+--   modifier < 0  -> modifier 0, damage += -value
+--   damage = v    -> restore all damage (a no-op when damage <= 0), then add v
+--   modified      =  max(0, base - damage + modifier)
+local function attrStat(base)
+    local raw = { base = base, modifier = 0, damage = 0 }
+    return setmetatable({}, {
+        __index = function(_, k)
+            if k == 'modified' then return math.max(0, raw.base - raw.damage + raw.modifier) end
+            return raw[k]
+        end,
+        __newindex = function(_, k, v)
+            if k == 'modifier' then
+                if v < 0 then raw.modifier = 0; raw.damage = raw.damage - v else raw.modifier = v end
+            elseif k == 'damage' then
+                if raw.damage > 0 then raw.damage = 0 end
+                raw.damage = raw.damage + v
+            else
+                raw[k] = v
+            end
+        end,
+    })
+end
+M.attrStat = attrStat
+
 M.stats = {
+    speed = attrStat(30),
     fatigue = { current = 200, base = 200, modifier = 0 },
     health = { current = 100, base = 100, modifier = 0 },
     acrobatics = stat(30), agility = stat(40),
@@ -309,13 +336,14 @@ end
 pre['openmw.animation'] = function() return {
     BONE_GROUP = { LowerBody = 0, Torso = 1, LeftArm = 2, RightArm = 3 },
     PRIORITY = setmetatable({}, { __index = function(_, k) return k end }),
-    BLEND_MASK = { All = 15 },
+    BLEND_MASK = { All = 15, LowerBody = 1, Torso = 2, LeftArm = 4, RightArm = 8, UpperBody = 14 },
     playBlended = function(_, g, o)
         M.anim.played[#M.anim.played + 1] = g; M.anim.playing[g] = true
         M.anim.opts[g] = o
         M.anim.startedAt[g] = { t = M.now, speed = (o and o.speed) or 1, loops = o and o.loops }
     end,
     cancel = function(_, g) M.anim.playing[g] = nil end,
+    setSpeed = function(_, g, s) M.anim.speedSet = M.anim.speedSet or {}; M.anim.speedSet[#M.anim.speedSet + 1] = { g = g, s = s } end,
     isPlaying = function(_, g)
         if M.anim.playing[g] ~= true then return false end
         local st, len = M.anim.startedAt[g], fallLength[g]
@@ -374,6 +402,9 @@ pre['openmw.types'] = function() return {
         getCapacity = function() return 100 end,
         -- the engine's desired movement speed: moving unless a test stands still
         getCurrentSpeed = function() return M.speed or 200 end,
+        -- Npc::getRunSpeed: (fMinWalk 100 + Speed) * run multiplier; 231 at
+        -- Speed 30, as measured on the harness character
+        getRunSpeed = function() return 1.775 * (100 + M.stats.speed.modified) end,
         activeEffects = activeEffects,
         stats = {
             dynamic = {
