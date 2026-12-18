@@ -91,6 +91,9 @@ local function yield(owner)
         -- Now, not next frame: the caller writes the override flag next.
         standDown()
         InputManager.reset()
+        -- The slope stands down too: no lean on a held player's torso (Rope
+        -- Arrow's climb read it as a conflict) and its speed given back.
+        Slope.reset()
     end
 end
 
@@ -225,7 +228,9 @@ Slope.enterSlide = function() return StateManager.setState("Slide") == true end
 local function onUpdate(dt)
     update(dt)
     Anim.tick()
-    Slope.tick(dt, slopeState)
+    -- Not while another mod holds the player: a rope climb or a mount moves
+    -- the body, which the slope would read as walking up or down hill.
+    if not isYielded() then Slope.tick(dt, slopeState) end
 end
 
 -- THROWN (2026-12-12): another mod puts the player on the ground hard (WhyWalk:
