@@ -5,6 +5,7 @@ local StateManager = require('scripts/Flow/core/state_manager')
 local Surface = require('scripts/Flow/core/surface')
 local LandingWatch = require('scripts/Flow/core/landing_watch')
 local FallPlan = require('scripts/Flow/core/fall_plan')
+local AirborneState = require('scripts/Flow/states/airborne')
 
 local IdleState = BaseState.new("Idle", { sensors = { forward = true } })
 
@@ -32,13 +33,14 @@ function IdleState:update(dt, syncData, inputData)
         return "Airborne"
     end
 
-    local pending = Surface.climbPending()
+    -- just let go of a ladder: its Jump is not a mantle onto the rungs
+    local pending = Surface.climbPending() and not AirborneState.grabsSuppressed()
     if pending and Surface.lipPoint()
        and StateManager.setState("Mantle", { ledge = Surface.lipPoint() }) then
         Surface.consumeClimb()
         return
     end
-    if (inputData.jump or pending) and StateManager.tryAny(JUMP_RUNGS) then
+    if (inputData.jump or pending) and not AirborneState.grabsSuppressed() and StateManager.tryAny(JUMP_RUNGS) then
         if pending then Surface.consumeClimb() end
         return
     end

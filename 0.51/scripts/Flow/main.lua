@@ -343,6 +343,11 @@ return {
                 slide = StateManager.getActiveStateName() == "Slide" and (m .. ":" .. st) or nil,
                 lastRoll = SlideState.lastRoll }
         end,
+        -- tests: the ladder climb's mode ("root" / "tween"), tangent and pitch
+        ladder = function()
+            local m, t, p = LadderState.mode()
+            return { mode = m, tilt = math.deg(math.asin(math.min(1, t.z))), pitch = p }
+        end,
         -- tests: true makes every stumble roll fail (any chance above 0)
         setStumbleRoll = function(fails) SkillCheck.random = fails and function() return 0 end or math.random end,
         setSlope = function(v) Slope.override = v; if v == false then Slope.reset() end end,

@@ -48,11 +48,28 @@ local GROUPS = {
         stopKey = "stop",
     },
 
+    -- up/down/idle: the backend tween's clips (no root motion); rup/rdown/ridle:
+    -- the root-motion set (xrootCLIMB.kf), timed to the climb speed by the
+    -- Ladder state (Anim.setPlaybackSpeed on its probes).
     Ladder = {
-        variants = { up = "pwladderup", down = "pwladderdwn", idle = "pwladderidle" },
+        variants = { up = "pwladderup", down = "pwladderdwn", idle = "pwladderidle",
+                     rup = "dbsladderup", rdown = "dbsladderdwn", ridle = "dbsladderidle" },
+        variantSpeed = { rup = 110 / 35.4, rdown = 110 / 37.1 },
         speed = 1,
         priority = PRIORITY_FLOW_MAJOR,
         blendMask = animation.BLEND_MASK.All,
+        startKey = "start",
+        stopKey = "stop",
+    },
+
+    -- The descent on the torso and arms only, the engine's own legs carrying
+    -- the body (WalkBack while levitating, at the flying speed): the Ladder's
+    -- fallback when dbsladderdwn's root travels forward and would climb.
+    LadderUpper = {
+        variants = { down = "dbsladderdwn" },
+        speed = 1,
+        priority = PRIORITY_FLOW_MAJOR,
+        blendMask = animation.BLEND_MASK.UpperBody,
         startKey = "start",
         stopKey = "stop",
     },

@@ -42,6 +42,7 @@ local Rot = {}
 Rot.__index = Rot
 local function rotZ(a) return setmetatable({ yaw = a }, Rot) end
 function Rot:getYaw() return self.yaw end
+function Rot:getPitch() return self.pitch or 0 end
 function Rot:apply(v)
     -- yaw 0 faces +Y; positive yaw turns toward +X
     local c, s = math.cos(self.yaw), math.sin(self.yaw)
@@ -198,8 +199,15 @@ M.extraPitch, M.extraRoll = 0, 0
 pre['openmw.camera'] = function() return {
     MODE = { Static = 4, FirstPerson = 0, ThirdPerson = 2, Vanity = 3, Preview = 1 },
     getMode = function() return M.cameraMode end,
+    setMode = function(m) M.cameraMode = m end,
+    setStaticPosition = function(p) M.cameraStatic = p end,
+    setYaw = function(v) M.cameraYaw = v end,
+    setPitch = function(v) M.cameraPitch = v end,
     getPosition = function() return player.position + v3(0, 0, 110) end,
     setExtraPitch = function(v) M.extraPitch = v end, setExtraRoll = function(v) M.extraRoll = v end,
+    setExtraYaw = function(v) M.extraYaw = v end,
+    getExtraPitch = function() return M.extraPitch end, getExtraRoll = function() return M.extraRoll end,
+    getExtraYaw = function() return M.extraYaw or 0 end,
     -- the view direction at the screen centre: the player's yaw and M.pitch
     viewportToWorldVector = function()
         local fwd = rotZ(player.rotation:getYaw()):apply(v3(0, 1, 0))
@@ -268,10 +276,12 @@ pre['openmw.core'] = function() return {
     sendGlobalEvent = function(name, data)
         queued[#queued + 1] = { name, data }
         M.events[#M.events + 1] = name
+        M.eventData = M.eventData or {}
+        M.eventData[name] = data
     end,
     magic = { EFFECT_TYPE = setmetatable({}, { __index = function(_, k) return k end }) },
     -- Morrowind.esm values for what FLOW reads
-    getGMST = function(k) return ({ fFallDamageDistanceMin = 400 })[k] end,
+    getGMST = function(k) return ({ fFallDamageDistanceMin = 400, fMinFlySpeed = 5, fMaxFlySpeed = 300, fEncumberedMoveEffect = 0.3 })[k] end,
 } end
 -- needMovement off: the older sims climb from a standstill (test_moves turns it on)
 M.settings = { needMovement = false }
@@ -490,7 +500,22 @@ local GRAVITY = 627.2
 function M.step(dt)
     dt = dt or (1 / 60)
     M.now = M.now + dt
+    -- camera.lua zeroes the extras each update before other scripts run
+    M.extraPitch, M.extraRoll, M.extraYaw = 0, 0, 0
     M.main.engineHandlers.onUpdate(dt)
+    -- the engine applies a written pitch / yaw change and reports the
+    -- mouse's next frame (M.mouse = { pitch, yaw } per frame)
+    do
+        local pc = player.controls
+        M.wrotePitch, M.wroteYaw = pc.pitchChange, pc.yawChange
+        if pc.pitchChange or pc.yawChange then
+            local r = player.rotation
+            player.rotation = setmetatable({ yaw = r:getYaw() + (pc.yawChange or 0),
+                pitch = r:getPitch() + (pc.pitchChange or 0) }, Rot)
+            pc.pitchChange = M.mouse and M.mouse.pitch or 0
+            pc.yawChange = M.mouse and M.mouse.yaw or 0
+        end
+    end
     local q = queued; queued = {}
     for _, e in ipairs(q) do
         local h = M.backend.eventHandlers[e[1]]
@@ -559,6 +584,7 @@ function M.reset(pos, yaw)
     M.water = nil
     player.position = pos or v3(0, 0, 0)
     player.rotation = rotZ(yaw or 0)
+    M.mouse = nil
     player.vz = 0
     M.pressed = {}
     M.pitch = 0

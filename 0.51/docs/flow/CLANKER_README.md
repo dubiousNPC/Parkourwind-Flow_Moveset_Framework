@@ -500,6 +500,65 @@ engine builds constantly are shield (`Block`), torch (`Torch`) and hit (`Hit`),
 and it never plays at uniform `Scripted` — only mwscript `PlayGroup` and other
 mods' scripted animations do.
 
+## Ladder: root-motion climb (prototype, 2026-12-22)
+
+`states/ladder.lua` has two climbs. **Root** (human, the `xrootCLIMB.kf` clips
+present, Feel setting "Ladder: Root-Motion Climb" on; first or third person) is
+the Rope Arrow / Hookshot mechanic; **tween** (beast races, otherwise) is the
+old backend move. The beast `xrootCLIMBkna.kf` is not shipped: its stray
+`pwladderdwn: loop stop / stop` keys broke the tween's own `pwladderdwn` on
+beast races, and its travel is on the pelvis. `docs/flow/ladder-animations.yaml`
+lists every group the ladder plays, with timings and keys.
+
+- **Tilt.** The entry ray's hit normal gives the ladder's up-tangent
+  (`t = up - n*n.z`); the actor is pitched to it (`-asin(t.z)`). Vanilla's
+  three ladders are planar (`ladder_tilt_survey`: 90, 59.9, 44.8 deg; normal
+  and two-hit readings agree). Re-read on the probes, only within 20 deg of the
+  entry normal (a ray clipping a rung is not the face).
+- **Snap.** The 28-unit gap is kept at the feet; on a leaning ladder the face is
+  closer there than at the chest. Probe reach grows by the lean
+  (`horizontal / vertical` of the tangent). The entry probe (setting on) is one
+  ray from chest height down to knee height at full reach: it finds a vertical
+  ladder as the chest ray did and a leaning one whose chest-height face is out
+  of reach, at one ray a probe.
+- **Speed.** Levitate (the suspend trait's 200) is brought to the magnitude whose
+  flying speed is 110 (Npc::getMaxSpeed, GMSTs at run time); the clips play at
+  110 / root speed. Root motion drives it with "player movement ignores
+  animation" off, the controls with it on: 110 along the ladder either way.
+- **Up** = movement +1 (`dbsladderup`). **Down** = movement -1, still facing up
+  the ladder (`dbsladderdwn`): the engine keeps a back command's root only if
+  the clip travels backward (-Y). A descent seen to rise (a forward-rooted
+  clip) switches to `LadderUpper` (torso and arms) over the engine's WalkBack
+  legs, logged once.
+- **Top.** From the ladder object's box (rays pass between rungs): when the
+  crown is within 25 of its top, a floor past the top edge (stepping out past
+  the ladder's own rails) with headroom is stepped onto. None: hold. Above the
+  box top + 20 for any reason: let go.
+- **Bottom.** Feet within 10 of a floor going down. Below the box foot: let go.
+- **Jump** lets go: free fall (Airborne). From a leaning ladder it first steps
+  out by (height over the foot x lean + 45), so the fall clears the rungs.
+  **Jump + left/right**: a short hop to that side, WallBoost's arc with
+  `{apex = 40, speed = 130}` (a wall boost: apex 160, 448 u/s), about 60-80
+  units out. Sneak lets go.
+  After any let-go or step-off, 0.8 s with no re-grab (Ladder) and no grabs
+  (Airborne `suppressGrabs`, Idle's jump-mantle).
+- **Camera.** Never forced: the player's own first or third person, mouse look
+  free. The actor's forced pitch and yaw are taken back out of the view with
+  `camera.setExtraPitch / setExtraYaw` each update (omw camera.lua zeroes the
+  extras first in its onUpdate; FLOW's runs after). The mouse arrives as
+  `controls.pitchChange / yawChange`, read before the climb overwrites them, and
+  moves the view. Leaving the climb, the actor turns to the view. **First
+  person:** each time movement starts the view turns along it over 0.3 s (up the
+  ladder = the actor's own pitch, so the arms are in view; down = the mirror,
+  at most 70 deg) and the climb starts after. Going down it eases into a peer:
+  extra yaw 20 deg left, extra roll 10 deg (head tilted left), setting "Camera
+  Tilt", first person only like `core/cam_tilt.lua`. Pitched straight up,
+  `rotation:getYaw()` is gimbal-locked: the yaw is never read back, only held
+  (yawChange 0 after the entry snap).
+- **Cost.** Per frame: pitch, movement and the camera extras. Rays every 0.1 s.
+- Engine scenario `flow_ladder.lua` (33 / 36 checks on the three ladders in
+  third / first person, `FIRST = true`), sims `test_ladder_root.lua`.
+
 ## Slopes: lean, Slide, skid (2026-12-14)
 
 `core/slope.lua` checks the grade 4 times a second from FLOW's own position
@@ -604,6 +663,7 @@ if I.Flow then I.Flow.resume('MyMod') end   -- after releasing it
 | `isYielded()` | any owner holding |
 | `getState()` | the active state's name |
 | `slope()` / `setSlope(v)` / `resetSlope()` / `setStumbleRoll(fails)` | tests: slope state (`state`, `grade`, `severity`, `slide` mode, `lastRoll`); switch it; force the Slide's stumble rolls to fail |
+| `findMantle(data)` / `mantle(data)` | v6, for a mod holding the player against a wall (Rope Arrow at a rope's top). `findMantle{ yaw }` (world yaw in radians; the facing if absent) looks without changing anything, also while yielded: the hang's lip probe (`SensorExt.probeLip`), then the ground sensor, then Mantle's own destination check from where the player is; returns `{ ledge }` or nil and a reason. Only the Mantle setting gates it. `mantle(plan)` enters Mantle on that lip, vouched like a hang's (Mantle's entry checks still run); with no `ledge` it looks first. Refused while yielded: let go, `resume`, then `mantle`. Returns true, or false and a reason. |
 | `thrown(data)` | v5: another mod has put the player on the ground hard (WhyWalk: thrown from a mount); FLOW plays the fall. `data = { bearing, impact, highSkill, source }`: `bearing` is the world yaw the body travels, in radians (`math.atan2(dx, dy)`), `impact` 0..1. Planned like a knocked-down landing, by direction: high skill and impact under 0.66 tumble, otherwise a fall and getting up; 0.66 and over is the severe fall. Returns true when FLOW took it, false while yielded. |
 
 A script that cannot depend on the interface, a global one for example, sends

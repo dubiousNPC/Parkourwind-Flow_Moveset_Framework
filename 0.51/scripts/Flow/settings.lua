@@ -283,6 +283,12 @@ I.Settings.registerGroup({
             default = true, renderer = "checkbox"
         },
         {
+            key = "ladderRootMotion",
+            name = "Ladder: Root-Motion Climb (prototype)",
+            description = "Third person: the engine climbs you up the ladder's own tilt with the root-motion climb clips (Levitate, the actor pitched to the ladder), with a fixed camera behind. First person and beast races keep the scripted climb. Jump lets go; Jump with left or right jumps off to that side.",
+            default = true, renderer = "checkbox"
+        },
+        {
             key = "slopeStagger",
             name = "Steep Slopes: Stagger and Skid",
             description = "With Slope Momentum on: running down very steep ground staggers, faster and harder the longer and steeper it goes, and ends in a skid (Jump or Sneak to stop it). Each step up can stumble you into a fall. Not for beast races yet.",
@@ -449,6 +455,7 @@ return {
     cameraTilt = function() return feel("cameraTilt", true) end,
     slopeMomentum = function() return feel("slopeMomentum", true) end,
     slopeStagger = function() return feel("slopeStagger", true) end,
+    ladderRootMotion = function() return feel("ladderRootMotion", true) end,
 
     stateEnabled = stateEnabled,
 }

@@ -24,6 +24,17 @@ local Surface = require('scripts/Flow/core/surface')
 
 local AirborneState = BaseState.new("Airborne", { sensors = { forward = true, ledge = true } })
 
+-- A let-go (the Ladder's Jump) is not a reach: the Jump held to let go would
+-- otherwise grab the rungs just let go of. Grabs (Vault/Mantle/LedgeHang)
+-- wait out this window.
+local noGrabUntil = -1
+function AirborneState.suppressGrabs(seconds)
+    noGrabUntil = core.getSimulationTime() + seconds
+end
+function AirborneState.grabsSuppressed()
+    return core.getSimulationTime() < noGrabUntil
+end
+
 local RUNGS = { "Vault", "Mantle", "LedgeHang" }
 
 local FORWARD_DEADZONE = 0.1
@@ -162,7 +173,9 @@ function AirborneState:update(dt, syncData, inputData)
     local feetWet = wl and mwSelf.position.z < wl - 10
     local reaching = not slippedFlight
         and (inputData.jump or (grabIntent and inputData.moveVector.y > FORWARD_DEADZONE))
+        and core.getSimulationTime() >= noGrabUntil
     if Surface.climbPending() and Surface.lipPoint() and not feetWet
+       and core.getSimulationTime() >= noGrabUntil
        and StateManager.setState("Mantle", { ledge = Surface.lipPoint() }) then
         Surface.consumeClimb()
         return

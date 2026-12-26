@@ -68,13 +68,14 @@ local function applyAcrobatics(enable)
     boostApplied = enable
 end
 
--- payload { normal, dir } from LedgeHang or Shimmy.
+-- payload { normal, dir } from LedgeHang or Shimmy; the Ladder's side jump
+-- adds { apex, speed }: a lower, shorter hop on the same arc rules.
 function WallBoostState:canEnter(payload)
     local flat = payload and payload.normal and Geom.flat(payload.normal)
     if not flat then return nil end
 
-    local speed = math.sqrt(2 * GRAVITY * APEX_HEIGHT)
-    local v0 = flat * speed + util.vector3(0, 0, speed)
+    local speed = math.sqrt(2 * GRAVITY * (payload.apex or APEX_HEIGHT))
+    local v0 = flat * (payload.speed or speed) + util.vector3(0, 0, speed)
     local start = mwSelf.position
 
     local flight = MIN_STATE_TIME
