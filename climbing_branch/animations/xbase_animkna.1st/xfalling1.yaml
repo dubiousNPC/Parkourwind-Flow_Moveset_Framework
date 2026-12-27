@@ -1,0 +1,6 @@
+blending_rules:
+  # A stagger that stumbled: the body pitches into the tumble.
+  - from: "*"
+    to: "falling"
+    easing: "sineOut"
+    duration: 0.25

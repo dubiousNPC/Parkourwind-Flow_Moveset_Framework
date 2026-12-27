@@ -1,0 +1,438 @@
+# FLOW ladder system: every animation group it plays, with timings and text keys.
+# Generated 2026-12-23 from the FLOW build (branch ladder-rootmotion-2026-12-18)
+# with test-env-harness/assets/kflib. This is a manifest for reading, not an
+# OpenMW config file (OpenMW's per-.kf .yaml files hold blending_rules only).
+#
+# Times are in the .kf file's own seconds. root_travel_per_loop is the
+# accumulation root's (Bip01) movement across the loop, the part the engine
+# turns into movement when "player movement ignores animation" is off; +y is
+# forward. FLOW plays every group with startKey "start", stopKey "stop";
+# looping groups loop between "loop start" and "loop stop" (loops -1,
+# forceLoop). Priorities name OpenMW's animation priorities per bone group.
+#
+# Which file a skeleton plays a group from: OpenMW adds a skeleton's .kf files
+# in path order (the VFS directory iterator) and looks a group up from the
+# last one added (Animation::addSingleAnimSource; reverse search).
+
+playback:
+  climb_speed: 110        # units/s along the ladder, both climbs
+  priority_FLOW_MAJOR: {LowerBody: Torch, Torso: Block, LeftArm: Block, RightArm: Block}
+  blending: "no xrootCLIMB.yaml next to xrootCLIMB.kf: with smooth animation transitions on, the global animations/animation-config.yaml rules apply"
+
+groups:
+  dbsladderidle:
+    flow_slot: Ladder
+    climb: "root (the default: human skeleton, setting \"Ladder: Root-Motion Climb\" on)"
+    played_when: "on the ladder, no W/S held; also while the first-person view turns (0.3 s)"
+    loops: true
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: ridle
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xrootCLIMB.kf   # md5 4f426f8a
+        text_keys:   # seconds in the file
+          "start": 0.033
+          "stop": 0.867
+        length: 0.834        # start..stop, s
+        loop_length: 0.834   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xrootCLIMB.kf}
+      xbase_animkna: {file: none}   # not on this skeleton
+      xbase_anim.1st: {same_as: xbase_anim, file: animations/xbase_anim.1st/xrootCLIMB.kf}
+      xbase_anim_female.1st: {same_as: xbase_anim, file: animations/xbase_anim_female.1st/xrootCLIMB.kf}
+      xbase_animkna.1st: {same_as: xbase_anim, file: animations/xbase_animkna.1st/xrootCLIMB.kf}
+  dbsladderup:
+    flow_slot: Ladder
+    climb: "root (the default: human skeleton, setting \"Ladder: Root-Motion Climb\" on)"
+    played_when: "W held"
+    loops: true
+    playback_speed: 3.107   # 110 / 35.4 (the root speed at playback 1)
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: rup
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xrootCLIMB.kf   # md5 4f426f8a
+        text_keys:   # seconds in the file
+          "start": 1.167
+          "loop start": 1.200
+          "loop stop": 4.033
+          "stop": 4.067
+        length: 2.900        # start..stop, s
+        loop_length: 2.833   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 100.1, z: 0.0, xy_units_per_s: 35.4}
+        soundgen:   # seconds after start
+          - {at: 0.700, key: "SoundGen: Left"}
+          - {at: 1.700, key: "SoundGen: Right"}
+          - {at: 2.700, key: "SoundGen: Left"}
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xrootCLIMB.kf}
+      xbase_animkna: {file: none}   # not on this skeleton
+      xbase_anim.1st: {same_as: xbase_anim, file: animations/xbase_anim.1st/xrootCLIMB.kf}
+      xbase_anim_female.1st: {same_as: xbase_anim, file: animations/xbase_anim_female.1st/xrootCLIMB.kf}
+      xbase_animkna.1st: {same_as: xbase_anim, file: animations/xbase_animkna.1st/xrootCLIMB.kf}
+  dbsladderdwn:
+    flow_slot: Ladder
+    climb: "root (the default: human skeleton, setting \"Ladder: Root-Motion Climb\" on)"
+    played_when: "S held (movement -1: the engine plays it backward-travelling only if its root goes -y)"
+    loops: true
+    playback_speed: 2.965   # 110 / 37.1 (FLOW's constant; the file measures 37.2)
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: rdown
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xrootCLIMB.kf   # md5 4f426f8a
+        text_keys:   # seconds in the file
+          "start": 4.167
+          "loop start": 4.200
+          "loop stop": 6.867
+          "stop": 6.900
+        length: 2.733        # start..stop, s
+        loop_length: 2.667   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 99.1, z: 0.0, xy_units_per_s: 37.2}
+        soundgen:   # seconds after start
+          - {at: 0.500, key: "SoundGen: Right"}
+          - {at: 1.133, key: "SoundGen: Left"}
+          - {at: 1.966, key: "SoundGen: Right"}
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xrootCLIMB.kf}
+      xbase_animkna: {file: none}   # not on this skeleton
+      xbase_anim.1st: {same_as: xbase_anim, file: animations/xbase_anim.1st/xrootCLIMB.kf}
+      xbase_anim_female.1st: {same_as: xbase_anim, file: animations/xbase_anim_female.1st/xrootCLIMB.kf}
+      xbase_animkna.1st: {same_as: xbase_anim, file: animations/xbase_animkna.1st/xrootCLIMB.kf}
+  dbsladderdwn (upper body):
+    flow_slot: LadderUpper
+    flow_variant: down
+    played_when: "S held after a descent was seen to rise (the root travels +y): torso and arms only, over the engine's WalkBack legs (levitating)"
+    loops: true
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: UpperBody
+    per_skeleton: "as dbsladderdwn"
+  pwladderidle:
+    flow_slot: Ladder
+    climb: "tween (beast races, or the clips or the setting off): moved by the backend, no root motion"
+    played_when: "on the ladder, nothing held"
+    loops: true
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: idle
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xParkourwind2CLIMB.kf   # md5 4215a5f9
+        text_keys:   # seconds in the file
+          "start": 0.033
+          "stop": 0.867
+        length: 0.834        # start..stop, s
+        loop_length: 0.834   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xParkourwind2CLIMB.kf}
+      xbase_animkna:
+        file: animations/xbase_animkna/xParkourwind2CLIMBkna.kf   # md5 310f6588
+        text_keys:   # seconds in the file
+          "start": 0.033
+          "stop": 0.867
+        length: 0.834        # start..stop, s
+        loop_length: 0.834   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim.1st:
+        file: animations/xbase_anim.1st/xParkourwind2CLIMB.1st.kf   # md5 837111cd
+        text_keys:   # seconds in the file
+          "start": 0.000
+          "stop": 0.833
+        length: 0.833        # start..stop, s
+        loop_length: 0.833   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim_female.1st: {same_as: xbase_anim.1st, file: animations/xbase_anim_female.1st/xParkourwind2CLIMB.1st.kf}
+      xbase_animkna.1st: {same_as: xbase_anim.1st, file: animations/xbase_animkna.1st/xParkourwind2CLIMB.1st.kf}
+  pwladderup:
+    flow_slot: Ladder
+    climb: "tween (beast races, or the clips or the setting off): moved by the backend, no root motion"
+    played_when: "W held"
+    loops: true
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: up
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xParkourwind2CLIMB.kf   # md5 4215a5f9
+        text_keys:   # seconds in the file
+          "start": 1.200
+          "stop": 4.033
+        length: 2.833        # start..stop, s
+        loop_length: 2.833   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 0.667, key: "SoundGen: Left"}
+          - {at: 1.667, key: "SoundGen: Right"}
+          - {at: 2.667, key: "SoundGen: Left"}
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xParkourwind2CLIMB.kf}
+      xbase_animkna:
+        file: animations/xbase_animkna/xParkourwind2CLIMBkna.kf   # md5 310f6588
+        text_keys:   # seconds in the file
+          "start": 1.200
+          "stop": 4.033
+        length: 2.833        # start..stop, s
+        loop_length: 2.833   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 0.667, key: "SoundGen: Left"}
+          - {at: 1.667, key: "SoundGen: Right"}
+          - {at: 2.667, key: "SoundGen: Left"}
+      xbase_anim.1st:
+        file: animations/xbase_anim.1st/xParkourwind2CLIMB.1st.kf   # md5 837111cd
+        text_keys:   # seconds in the file
+          "start": 1.167
+          "stop": 4.033
+        length: 2.866        # start..stop, s
+        loop_length: 2.866   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 0.633, key: "SoundGen: Left"}
+          - {at: 1.666, key: "SoundGen: Right"}
+          - {at: 2.633, key: "SoundGen: Left"}
+      xbase_anim_female.1st: {same_as: xbase_anim.1st, file: animations/xbase_anim_female.1st/xParkourwind2CLIMB.1st.kf}
+      xbase_animkna.1st: {same_as: xbase_anim.1st, file: animations/xbase_animkna.1st/xParkourwind2CLIMB.1st.kf}
+  pwladderdwn:
+    flow_slot: Ladder
+    climb: "tween (beast races, or the clips or the setting off): moved by the backend, no root motion"
+    played_when: "S held"
+    loops: true
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    flow_variant: down
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xParkourwind2CLIMB.kf   # md5 4215a5f9
+        text_keys:   # seconds in the file
+          "start": 4.200
+          "stop": 6.867
+        length: 2.667        # start..stop, s
+        loop_length: 2.667   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 1.100, key: "SoundGen: Left"}
+          - {at: 1.933, key: "SoundGen: Right"}
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xParkourwind2CLIMB.kf}
+      xbase_animkna:
+        file: animations/xbase_animkna/xParkourwind2CLIMBkna.kf   # md5 310f6588
+        text_keys:   # seconds in the file
+          "start": 4.200
+          "stop": 6.867
+        length: 2.667        # start..stop, s
+        loop_length: 2.667   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 1.100, key: "SoundGen: Left"}
+          - {at: 1.933, key: "SoundGen: Right"}
+      xbase_anim.1st:
+        file: animations/xbase_anim.1st/xParkourwind2CLIMB.1st.kf   # md5 837111cd
+        text_keys:   # seconds in the file
+          "start": 4.333
+          "stop": 6.833
+        length: 2.500        # start..stop, s
+        loop_length: 2.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen:   # seconds after start
+          - {at: 0.934, key: "SoundGen: Left"}
+          - {at: 1.767, key: "SoundGen: Right"}
+      xbase_anim_female.1st: {same_as: xbase_anim.1st, file: animations/xbase_anim_female.1st/xParkourwind2CLIMB.1st.kf}
+      xbase_animkna.1st: {same_as: xbase_anim.1st, file: animations/xbase_animkna.1st/xParkourwind2CLIMB.1st.kf}
+  pwboostbkl:
+    flow_slot: WallBoost
+    flow_variant: left
+    played_when: "Jump + A held on the ladder: the side hop (apex 40, 130 u/s out; a wall boost is apex 160, 448 u/s)"
+    loops: false
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xParkourwind2MANTLE2.kf   # md5 e306a52d
+        text_keys:   # seconds in the file
+          "start": 8.033
+          "stop": 8.533
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+          "Bip01 Pelvis": {x: -0.1, y: -7.1, z: -1.2, xy_units_per_s: 14.1}
+        soundgen: []
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xParkourwind2MANTLE2.kf}
+      xbase_animkna:
+        file: animations/xbase_animkna/xParkourwind2MANTLE2kna.kf   # md5 df4e5994
+        text_keys:   # seconds in the file
+          "start": 8.033
+          "stop": 8.533
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+          "Bip01 Pelvis": {x: -0.1, y: -7.1, z: -1.2, xy_units_per_s: 14.1}
+        soundgen: []
+      xbase_anim.1st:
+        file: animations/xbase_anim.1st/xParkourwind2MANTLE.1st.kf   # md5 940823b9
+        text_keys:   # seconds in the file
+          "start": 8.000
+          "stop": 8.500
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim_female.1st: {same_as: xbase_anim.1st, file: animations/xbase_anim_female.1st/xParkourwind2MANTLE.1st.kf}
+      xbase_animkna.1st: {same_as: xbase_anim.1st, file: animations/xbase_animkna.1st/xParkourwind2MANTLE.1st.kf}
+  pwboostbkr:
+    flow_slot: WallBoost
+    flow_variant: right
+    played_when: "Jump + D held on the ladder: the side hop (apex 40, 130 u/s out; a wall boost is apex 160, 448 u/s)"
+    loops: false
+    playback_speed: 1.0
+    priority: FLOW_MAJOR
+    blend_mask: All
+    per_skeleton:
+      xbase_anim:
+        file: animations/xbase_anim/xParkourwind2MANTLE2.kf   # md5 e306a52d
+        text_keys:   # seconds in the file
+          "start": 8.700
+          "stop": 9.200
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+          "Bip01 Pelvis": {x: 0.4, y: 7.8, z: -1.2, xy_units_per_s: 15.6}
+        soundgen: []
+      xbase_anim_female: {same_as: xbase_anim, file: animations/xbase_anim_female/xParkourwind2MANTLE2.kf}
+      xbase_animkna:
+        file: animations/xbase_animkna/xParkourwind2MANTLE2kna.kf   # md5 df4e5994
+        text_keys:   # seconds in the file
+          "start": 8.700
+          "stop": 9.200
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+          "Bip01 Pelvis": {x: 0.4, y: 7.8, z: -1.2, xy_units_per_s: 15.6}
+        soundgen: []
+      xbase_anim.1st:
+        file: animations/xbase_anim.1st/xParkourwind2MANTLE.1st.kf   # md5 940823b9
+        text_keys:   # seconds in the file
+          "start": 8.667
+          "stop": 9.167
+        length: 0.500        # start..stop, s
+        loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+        root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+          "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        soundgen: []
+      xbase_anim_female.1st: {same_as: xbase_anim.1st, file: animations/xbase_anim_female.1st/xParkourwind2MANTLE.1st.kf}
+      xbase_animkna.1st: {same_as: xbase_anim.1st, file: animations/xbase_animkna.1st/xParkourwind2MANTLE.1st.kf}
+
+not_shipped:
+  # the beast file from climb_root_motion.zip: left out of the FLOW build.
+  # Its stray "pwladderdwn: loop stop / stop" keys made the tween climb's own
+  # pwladderdwn unplayable on beast races; its travel is on the pelvis, so
+  # beast races keep the tween climb anyway.
+  xbase_animkna/xrootCLIMBkna.kf:
+    dbsladderidle:
+      text_keys:   # seconds in the file
+        "start": 0.033
+        "stop": 0.867
+      length: 0.834        # start..stop, s
+      loop_length: 0.834   # loop start..loop stop (start..stop without them), s
+      root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+        "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+      soundgen: []
+    dbsladderup:
+      text_keys:   # seconds in the file
+        "start": 1.167
+        "loop start": 1.200
+        "loop stop": 4.033
+        "stop": 4.067
+      length: 2.900        # start..stop, s
+      loop_length: 2.833   # loop start..loop stop (start..stop without them), s
+      root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+        "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+        "Bip01 Pelvis": {x: 97.7, y: 0.1, z: 2.1, xy_units_per_s: 34.5}
+      soundgen:   # seconds after start
+        - {at: 0.700, key: "SoundGen: Left"}
+        - {at: 1.700, key: "SoundGen: Right"}
+        - {at: 2.700, key: "SoundGen: Left"}
+    dbsladderdwn:
+      text_keys:   # seconds in the file
+        "start": 4.167
+        "loop start": 4.200
+      problem: "no \"dbsladderdwn: stop\" key: the group cannot play"
+    pwladderdwn:
+      text_keys:   # seconds in the file
+        "loop stop": 6.867
+        "stop": 6.900
+      problem: "no \"pwladderdwn: start\" key: the group cannot play"
+  # the descent with its root reversed (test copy, xrootCLIMB_descent-root-reversed_TEST.kf)
+  xrootCLIMB_descent-root-reversed_TEST.kf:
+    dbsladderdwn:
+      text_keys:   # seconds in the file
+        "start": 4.167
+        "loop start": 4.200
+        "loop stop": 6.867
+        "stop": 6.900
+      length: 2.733        # start..stop, s
+      loop_length: 2.667   # loop start..loop stop (start..stop without them), s
+      root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+        "Bip01": {x: 0.0, y: -99.1, z: 0.0, xy_units_per_s: 37.2}
+      soundgen:   # seconds after start
+        - {at: 0.500, key: "SoundGen: Right"}
+        - {at: 1.133, key: "SoundGen: Left"}
+        - {at: 1.966, key: "SoundGen: Right"}
+
+in_xrootCLIMB_not_used:   # groups in the file the ladder doesn't play
+  dbsropeidle:
+    text_keys:   # seconds in the file
+      "start": 7.033
+      "stop": 7.533
+    length: 0.500        # start..stop, s
+    loop_length: 0.500   # loop start..loop stop (start..stop without them), s
+    root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+      "Bip01": {x: 0.0, y: 0.0, z: 0.0, xy_units_per_s: 0.0}
+    soundgen: []
+  dbsropedwn:
+    text_keys:   # seconds in the file
+      "start": 7.667
+      "loop start": 7.700
+      "loop stop": 8.700
+      "stop": 8.733
+    length: 1.066        # start..stop, s
+    loop_length: 1.000   # loop start..loop stop (start..stop without them), s
+    root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+      "Bip01": {x: 0.0, y: 100.1, z: 0.0, xy_units_per_s: 100.1}
+    soundgen: []
+  dbsropeup:
+    text_keys:   # seconds in the file
+      "start": 8.833
+      "loop start": 8.867
+      "loop stop": 9.867
+      "stop": 9.900
+    length: 1.067        # start..stop, s
+    loop_length: 1.000   # loop start..loop stop (start..stop without them), s
+    root_travel_per_loop:   # x, y, z units over the loop; xy speed at playback 1
+      "Bip01": {x: 0.0, y: 99.1, z: -0.0, xy_units_per_s: 99.1}
+    soundgen: []

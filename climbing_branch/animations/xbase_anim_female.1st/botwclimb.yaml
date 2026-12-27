@@ -1,0 +1,35 @@
+blending_rules:
+  - from: "*"
+    to: "botw_climbidle: *"
+    easing: "sineOut"
+    duration: 0.20
+
+  - from: "*"
+    to: "botw_climbup: *"
+    easing: "sineOut"
+    duration: 0.16
+
+  - from: "*"
+    to: "botw_climbdown: *"
+    easing: "sineOut"
+    duration: 0.16
+
+  - from: "*"
+    to: "botw_climbleft: *"
+    easing: "sineOut"
+    duration: 0.16
+
+  - from: "*"
+    to: "botw_climbright: *"
+    easing: "sineOut"
+    duration: 0.16
+
+  - from: "*"
+    to: "botw_climbledge: *"
+    easing: "sineOut"
+    duration: 0.14
+
+  - from: "*"
+    to: "botw_climbenter: *"
+    easing: "sineOut"
+    duration: 0.14

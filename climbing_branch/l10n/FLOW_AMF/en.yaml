@@ -1,0 +1,35 @@
+
+name: "FLOW AMF"
+description: |
+  Advanced Movement Framework
+
+SettingsFLOW_AMF: "Movement Settings"
+SettingsFLOW_AMF_States: "Enabled Moves"
+modSettingsTitle: "FLOW Configuration"
+modSettingsDesc: "Configure movement mechanics."
+SettingsFLOW_AMF_Challenge: "Fatigue & Stumbles"
+SettingsFLOW_AMF_Reach: "Distances"
+SettingsFLOW_AMF_Feel: "Sound & Camera"
+SettingsFLOW_AMF_Climb: "Climbing"
+
+# Climb Key choices
+key_G: "G"
+key_F: "F"
+key_V: "V"
+key_C: "C"
+key_B: "B"
+key_X: "X"
+key_LeftAlt: "Left Alt"
+key_None: "None"
+
+# Climbing: Steering choices
+steer_wallFace: "Facing the wall"
+steer_yawOnly: "Turning"
+
+# Climbing: Climbing Animation choices
+anim_hybrid: "Hybrid"
+anim_fullbody: "Full body"
+anim_none: "None"
+tilt_off: "Off"
+tilt_30: "30 degrees"
+tilt_45: "45 degrees"
