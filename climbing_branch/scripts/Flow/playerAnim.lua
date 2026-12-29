@@ -48,8 +48,11 @@ local GROUPS = {
         startKey = "start",
         stopKey = "stop",
     },
+    -- The hang pose: FLOW's own pwwallhangidle1 (2026-12-28 set; renamed so
+    -- Rope Arrow's pwwallhangidle no longer replaces it), the first-person
+    -- skeleton's pwwallhangidle. `first`: the first one this skeleton has.
     LedgeHang = {
-        group = "pwwallhangidle", speed = .7,  -- looping hang pose
+        group = { "pwwallhangidle1", "pwwallhangidle", first = true }, speed = .7,  -- looping hang pose
         priority = PRIORITY_FLOW_MAJOR,
         blendMask = animation.BLEND_MASK.All,
         startKey = "start",
@@ -60,10 +63,23 @@ local GROUPS = {
     -- (the third-person files, copied: they play on the first-person arms).
     -- "anim_fullbody" puts the whole body in the clip; it needs "player
     -- movement ignores animation = true" (see CLIMB).
+    -- Up: the 2026-12-28 climb pair, right hand then left (pwclimb1r /
+    -- pwclimb1l, xParkourwind2CLIMBING1root.kf), one after the other, each at
+    -- the climb speed over its own linear root travel; botw_climbup where the
+    -- skeleton has neither (first person).
     Climb = {
-        variants = { idle = "botw_climbidle", up = "botw_climbup", down = "botw_climbdown",
+        variants = { idle = "botw_climbidle",
+                     up = { "pwclimb1r", "pwclimb1l", "botw_climbup", alternate = true },
+                     down = "botw_climbdown",
                      left = "botw_climbleft", right = "botw_climbright" },
-        speed = function() return Anim.climb.speed end,
+        variantChain = { up = true },
+        speed = function(group)
+            local root = Anim.CLIMB_ROOT[group]
+            if root and Anim.climb.velocity then
+                return math.max(0.4, math.min(2.5, Anim.climb.velocity / root))
+            end
+            return Anim.climb.speed
+        end,
         priority = climbPriority,
         blendMask = animation.BLEND_MASK.All,
         startKey = "start",
@@ -75,8 +91,20 @@ local GROUPS = {
     -- the engine, so the legs stay under the engine's movement clip as they
     -- do in Climb (see AnimPriority.CLIMB); played once and held at its end.
     ClimbHang = {
-        group = "pwwallhangidle", speed = .7,
+        group = { "pwwallhangidle1", "pwwallhangidle", first = true }, speed = .7,
         priority = PRIORITY_FLOW_MAJOR,
+        blendMask = animation.BLEND_MASK.All,
+        startKey = "start",
+        stopKey = "stop",
+    },
+    -- The climb's own way over the top in two parts (2026-12-28): the pull-up
+    -- while rising past the edge, then the step in onto the top. Each part's
+    -- playback is fitted to its phase (Anim.climb.finishRate).
+    ClimbVault = {
+        variants = { rise = "pwclimbvault1", cross = "pwclimbvault2" },
+        speed = function() return Anim.climb.finishRate end,
+        priority = climbPriority,
+        autoDisable = false,
         blendMask = animation.BLEND_MASK.All,
         startKey = "start",
         stopKey = "stop",
@@ -94,10 +122,21 @@ local GROUPS = {
     -- up/down/idle: the backend tween's clips (no root motion); rup/rdown/ridle:
     -- the root-motion set (xrootCLIMB.kf), timed to the climb speed by the
     -- Ladder state (Anim.setPlaybackSpeed on its probes).
+    -- 2026-12-28: the third-person skeletons have pwladder* again
+    -- (xParkourwind2CLIMBroot.kf, linear root: up +200 Y per 2.833 s, down
+    -- -198 Y per 2.667 s, backward as the root climb wants); first person
+    -- keeps dbsladder* (xrootCLIMB.kf), whose root lets it climb with
+    -- "player movement ignores animation" off too. The root set is played at
+    -- the climb speed over the clip's own root speed (Anim.LADDER_ROOT).
     Ladder = {
         variants = { up = "pwladderup", down = "pwladderdwn", idle = "pwladderidle",
-                     rup = "dbsladderup", rdown = "dbsladderdwn", ridle = "dbsladderidle" },
-        variantSpeed = { rup = 110 / 35.4, rdown = 110 / 37.1 },
+                     rup = { "dbsladderup", "pwladderup", first = true },
+                     rdown = { "dbsladderdwn", "pwladderdwn", first = true },
+                     ridle = { "dbsladderidle", "pwladderidle", first = true } },
+        variantSpeed = {
+            rup = function(group) return 110 / (Anim.LADDER_ROOT[group] or 70.6) end,
+            rdown = function(group) return 110 / (Anim.LADDER_ROOT[group] or 75.0) end,
+        },
         speed = 1,
         priority = PRIORITY_FLOW_MAJOR,
         blendMask = animation.BLEND_MASK.All,
@@ -109,7 +148,7 @@ local GROUPS = {
     -- the body (WalkBack while levitating, at the flying speed): the Ladder's
     -- fallback when dbsladderdwn's root travels forward and would climb.
     LadderUpper = {
-        variants = { down = "dbsladderdwn" },
+        variants = { down = { "dbsladderdwn", "pwladderdwn", first = true } },
         speed = 1,
         priority = PRIORITY_FLOW_MAJOR,
         blendMask = animation.BLEND_MASK.UpperBody,
@@ -117,9 +156,10 @@ local GROUPS = {
         stopKey = "stop",
     },
 
+    -- pwshimmyl2 / r2: FLOW's own (2026-12-28 set); pwshimmy1l / 1r: first person.
     Shimmy = {
-        variants = { left = { "pwshimmyl1", "pwshimmy1l" },
-                     right = { "pwshimmyr1", "pwshimmy1r" } },
+        variants = { left = { "pwshimmyl2", "pwshimmy1l", "pwshimmyl1", first = true },
+                     right = { "pwshimmyr2", "pwshimmy1r", "pwshimmyr1", first = true } },
         speed = 1,
         priority = PRIORITY_FLOW_MAJOR,
         blendMask = animation.BLEND_MASK.All,
@@ -443,7 +483,25 @@ local function groupExists(group)
     return known
 end
 
+local alternateAt = {}
 local function pickAvailable(list)
+    if list.first then
+        for i = 1, #list do
+            if groupExists(list[i]) then return list[i] end
+        end
+        return list[1]
+    end
+    if list.alternate then
+        -- the next one this skeleton has, in order, round and round; the last
+        -- entry is the fallback when none of the others is there
+        local n = #list
+        local at = alternateAt[list] or 0
+        for k = 1, n - 1 do
+            local i = (at + k - 1) % (n - 1) + 1
+            if groupExists(list[i]) then alternateAt[list] = i; return list[i] end
+        end
+        return list[n]
+    end
     local pool = {}
     for i = 1, #list do
         if groupExists(list[i]) then pool[#pool + 1] = list[i] end
@@ -632,7 +690,7 @@ local function playGroup(stateName, looping, resume)
     if variant and entry.variantSpeed and entry.variantSpeed[variant] then
         speed = entry.variantSpeed[variant]
     end
-    if type(speed) == "function" then speed = speed() end
+    if type(speed) == "function" then speed = speed(group) end
     if fit and fit > 0 and animation.getTextKeyTime then
         local a = animation.getTextKeyTime(self, group .. ": " .. (startKey or "start"))
         local b = animation.getTextKeyTime(self, group .. ": " .. (stopKey or "stop"))
@@ -648,6 +706,7 @@ local function playGroup(stateName, looping, resume)
     if type(priority) == "function" then priority = priority() end
 
     local chained = entry.chain or (entry.seqVariants and variant and entry.seqVariants[variant])
+        or (entry.variantChain and variant and entry.variantChain[variant])
     local startPoint = nil
     if entry.chain then
         looping, autoDisable = false, false
@@ -655,6 +714,8 @@ local function playGroup(stateName, looping, resume)
         chainFirst = false
     elseif chained then
         autoDisable = false
+        -- a chained variant plays each clip once; tickChain starts the next
+        if entry.variantChain and entry.variantChain[variant] then looping = false end
     end
 
     -- a replay after a rebuild picks a one-shot up where it was
@@ -724,6 +785,11 @@ end
 -- export, human skeleton; measured with assets/checkers kflib). Playback =
 -- run speed / this keeps the clip's feet on the ground and, with root motion
 -- driving, the player at run speed.
+-- Root travel of the climbing clips, units/s at playback 1 (2026-12-28, the
+-- linear exports; measured with climb28 audit / kflib).
+Anim.CLIMB_ROOT = { pwclimb1r = 150.2, pwclimb1l = 200.2 }
+Anim.LADDER_ROOT = { pwladderup = 70.6, pwladderdwn = 75.0, dbsladderup = 35.4, dbsladderdwn = 37.1 }
+
 Anim.SLIDE_ROOT = { stagger1 = 357, stagger2 = 375, stagger3 = 342, skid = 375, tumble = 140 }
 local SLIDE_PLAYBACK_MIN, SLIDE_PLAYBACK_MAX = 0.4, 2.5
 
@@ -745,7 +811,8 @@ function Anim.tickChain()
     local entry = GROUPS[lastRequest.state]
     if not entry then return end
     local seq = entry.seqVariants and fallSeq and #fallSeq > 0
-    if not (entry.chain or seq) then return end
+    local vchain = entry.variantChain and entry.variantChain[lastVariant[entry]]
+    if not (entry.chain or seq or vchain) then return end
     local done = not animation.isPlaying(self, currentGroup)
     if not done and animation.getCompletion then
         local c = animation.getCompletion(self, currentGroup)

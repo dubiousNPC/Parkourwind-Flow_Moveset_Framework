@@ -7,8 +7,10 @@
 --   engine moves the player: Levitate on (the state's suspend trait, brought
 --   down to the magnitude whose flying speed is CLIMB_SPEED), the actor
 --   pitched to face up the ladder's own tilt, movement written each frame,
---   and the full-body root-motion clip (xrootCLIMB.kf: dbsladderup /
---   dbsladderdwn) at playback CLIMB_SPEED / its root speed. With "player
+--   and the full-body root-motion clip (first person: xrootCLIMB.kf,
+--   dbsladderup / dbsladderdwn; third person: xParkourwind2CLIMBroot.kf,
+--   pwladderup / pwladderdwn, 2026-12-28) at playback CLIMB_SPEED / its root
+--   speed (Anim.LADDER_ROOT). With "player
 --   movement ignores animation" off the clip's root motion carries the
 --   player; on, the controls do at the matched flying speed. Same speed both
 --   ways. Up = move forward; down = move BACK, still facing up the ladder:
@@ -187,6 +189,7 @@ local function setClipFor(dir)
         if dir < 0 and descentUpper then
             -- the same group full-body would stay: setPose does not cancel it
             animation.cancel(mwSelf, "dbsladderdwn")
+            animation.cancel(mwSelf, "pwladderdwn")
             Anim.setPose("LadderUpper", "down", true)
         else Anim.setPose("Ladder", dir > 0 and "rup" or (dir < 0 and "rdown" or "ridle"), true) end
         return
@@ -223,8 +226,11 @@ end
 local function rootFits()
     if not Settings.ladderRootMotion() then return false end
     if isBeast() then return false end
-    return animation.hasGroup(mwSelf, "dbsladderup") and animation.hasGroup(mwSelf, "dbsladderdwn")
-        and animation.hasGroup(mwSelf, "dbsladderidle")
+    -- first person's dbsladder* (xrootCLIMB.kf) or third person's pwladder*
+    -- (xParkourwind2CLIMBroot.kf, 2026-12-28): the skeleton in use has one set
+    local function has(a, b) return animation.hasGroup(mwSelf, a) or animation.hasGroup(mwSelf, b) end
+    return has("dbsladderup", "pwladderup") and has("dbsladderdwn", "pwladderdwn")
+        and has("dbsladderidle", "pwladderidle")
 end
 
 -- The Levitate magnitude whose flying speed is `speed` (Npc::getMaxSpeed):
@@ -323,6 +329,8 @@ local function exitRoot()
     turn, peer, moveDir = nil, 0, 0
 end
 
+local ENTRY_TIME = 0.15   -- s onto the ladder's line
+
 function LadderState:enter(plan)
     flat = plan.flat
     climbDir = 0
@@ -338,11 +346,20 @@ function LadderState:enter(plan)
         tangent = tangentFrom(plan.normal or util.vector3(flat.x, flat.y, 0))
         at = plan.pos - tangent * ((plan.height or DETECT_HEIGHT) / math.max(0.2, tangent.z))
     end
+    -- 2026-12-28: onto the ladder's line over ENTRY_TIME (a backend glide, no
+    -- gravity), not in one 50-unit snap; the facing is set at once.
+    local target = util.vector3(at.x, at.y, mwSelf.position.z) + flat * WALL_OFFSET
     core.sendGlobalEvent('FLOW_SnapTo', {
         actor = mwSelf,
-        position = util.vector3(at.x, at.y, mwSelf.position.z) + flat * WALL_OFFSET,
+        position = mwSelf.position,
         rotation = util.transform.rotateZ(faceYaw),
         debug = Log.on(),
+    })
+    core.sendGlobalEvent('FLOW_Glide_Start', {
+        actor = mwSelf,
+        velocity = (target - mwSelf.position) / ENTRY_TIME,
+        gravity = 0,
+        maxDuration = ENTRY_TIME,
     })
     if mode == "root" then enterRoot(plan) end
 end

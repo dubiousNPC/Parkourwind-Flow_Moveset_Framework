@@ -1,12 +1,15 @@
 ---@omw-context player
--- Shimmy. Lateral steps along a held ledge, carried by the backend.
+-- Shimmy. Lateral steps along a held ledge.
 --
--- Not engine sideMovement: in THIRD person the engine moves the actor by the
--- movement clip's speed, and while pwshimmy* holds the legs there is none.
--- Measured: the step stood still for ~0.7 s, then `walkright` took over and
--- lurched 47 units in two frames before the snap pulled it back to 30. First
--- person moved because .1st movement does not depend on that clip. A backend
--- Glide (straight line, no gravity) moves both views the same.
+-- 2026-12-28: flown by the engine (core/hang_drive.lua): the hanging player
+-- levitates, and each step is sideways flight along the wall at the step's
+-- speed, in both views, with the look split. That needs "player movement
+-- ignores animation" on (FLOW's recommended setting): with it off, in third
+-- person the engine moves the actor by the movement clip's speed, and while
+-- the full-body pwshimmy* holds the legs there is none (measured: the step
+-- stood still ~0.7 s, then `walkright` lurched 47 units). So a step that does
+-- not move latches HangDrive, and steps glide on the backend (FLOW_Glide_Start,
+-- a straight line, no gravity) for the rest of the session, as before.
 local core = require('openmw.core')
 local mwSelf = require('openmw.self')
 local util = require('openmw.util')
@@ -18,11 +21,16 @@ local Anim = require('scripts/Flow/playerAnim')
 local Geom = require('scripts/Flow/core/geom')
 local Sfx = require('scripts/Flow/core/sfx')
 local StateManager = require('scripts/Flow/core/state_manager')
+local HangDrive = require('scripts/Flow/core/hang_drive')
 
 -- Same traits as LedgeHang, so a step costs no Levitate or override churn.
+-- (`teleports` only matters for the glide fallback.)
 local ShimmyState = BaseState.new("Shimmy", {
     overrides = "all", suspend = true, anim = "oneshot", teleports = true,
 })
+local STEP_LATCH_TIME = 0.2   -- s into a flown step with under STEP_LATCH_DIST moved: latch the glide
+local STEP_LATCH_DIST = 3.0
+local STEP_MAX_SPEED = 150.0  -- units/s at most, catching up
 
 local STEP_DISTANCE = 30.0   -- units per step, roughly a hitbox width
 local STEP_TIME = 0.5        -- seconds per step; pwshimmy* (1.07 s) is played to fit it
@@ -76,26 +84,56 @@ end
 local timeInState = 0
 local step = nil
 local climbQueued = false
+local flown = false
+local stepYaw = 0
+
+local function glide(from)
+    core.sendGlobalEvent('FLOW_Glide_Start', {
+        actor = mwSelf,
+        velocity = (step.endPos - from) / math.max(0.1, STEP_TIME - timeInState),
+        gravity = 0,
+        maxDuration = math.max(0.1, STEP_TIME - timeInState),
+    })
+end
 
 function ShimmyState:enter(plan)
     SkillCheck.attempt("Shimmy")
     timeInState = 0
     step = plan
     climbQueued = false
+    local into = -plan.normal
+    stepYaw = math.atan2(into.x, into.y)
     Anim.setVariant(plan.dir < 0 and "left" or "right")
-    Anim.fitNext(STEP_TIME)
-    core.sendGlobalEvent('FLOW_Glide_Start', {
-        actor = mwSelf,
-        velocity = (plan.endPos - plan.startPos) / STEP_TIME,
-        gravity = 0,
-        maxDuration = STEP_TIME,
-    })
+    Anim.fitNext(STEP_TIME + 0.1)   -- the clip outlasts the step a little: no walk frames at its end
+    HangDrive.beginView()
+    flown = not HangDrive.latched
+    if not flown then glide(plan.startPos) end
 end
 
-function ShimmyState:exit()
-    core.sendGlobalEvent('FLOW_Move_Cancel', { actor = mwSelf })
+function ShimmyState:exit(nextName)
+    if not flown then core.sendGlobalEvent('FLOW_Move_Cancel', { actor = mwSelf }) end
+    HangDrive.endView(nextName)
     mwSelf.controls.sideMovement = 0
     step = nil
+end
+
+-- A flown step: sideways at the step's speed, facing the wall.
+function ShimmyState:frame(dt)
+    if not step then return end
+    local v = util.vector3(0, 0, 0)
+    if flown then
+        local left = step.endPos - mwSelf.position
+        left = util.vector3(left.x, left.y, left.z)
+        local dist = left:length()
+        if dist > 1.0 then
+            -- what is left over the time left, so the step (and its clip,
+            -- fitted to STEP_TIME) ends on time whatever the engine's
+            -- flying speed makes of the command
+            local want = dist / math.max(STEP_TIME - timeInState, 0.08)
+            v = left / dist * math.min(STEP_MAX_SPEED, want, dist / math.max(dt, 1e-3))
+        end
+    end
+    HangDrive.frame(dt, v, stepYaw)
 end
 
 function ShimmyState:update(dt, syncData, inputData)
@@ -113,11 +151,15 @@ function ShimmyState:update(dt, syncData, inputData)
         return "Airborne"
     end
 
-    mwSelf.controls.sideMovement = 0
-    mwSelf.controls.movement = 0
-    mwSelf.controls.jump = false
-
     local travelled = (mwSelf.position - step.startPos):length()
+    if flown and timeInState >= STEP_LATCH_TIME and travelled < STEP_LATCH_DIST then
+        -- not flown: "player movement ignores animation" is off
+        HangDrive.latched = true
+        flown = false
+        Log.print("[FLOW][shimmy] the step was not flown ('player movement ignores animation' is off?): "
+            .. "gliding for this session")
+        glide(mwSelf.position)
+    end
     if travelled >= STEP_DISTANCE - 1 or timeInState >= STEP_TIME + 0.1 or timeInState >= STEP_TIMEOUT then
         if travelled < STEP_DISTANCE * 0.5 then
             core.sendGlobalEvent('FLOW_SnapTo', {

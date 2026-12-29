@@ -17,6 +17,8 @@ local StateManager = require('scripts/Flow/core/state_manager')
 local InputManager = require('scripts/Flow/core/input')
 local EngineSync = require('scripts/Flow/core/engine_sync')
 local MantleState = require('scripts/Flow/states/mantle')
+local HangDrive = require('scripts/Flow/core/hang_drive')
+local Drive = require('scripts/Flow/core/climb_drive')
 
 local LedgeHangState = BaseState.new("LedgeHang", {
     overrides = "all", suspend = true, anim = "loop",
@@ -66,6 +68,13 @@ local lip = nil
 local hangPos = nil
 local nextLipCheck = 0
 local lastDir = 0   -- last shimmy step on this ledge; the kick turns that way
+-- Taking hold (2026-12-28): flown to the hang spot, not snapped there.
+local ARRIVE_SPEED = 450.0     -- units/s at most on the way in
+local ARRIVE_DONE = 4.0        -- units from the spot: there
+local ARRIVE_LATCH_TIME = 0.3  -- s with no progress: the engine does not fly this player (HangDrive)
+local arriving = false
+local arriveCheck = nil        -- { t, dist }
+local wallYaw = 0
 
 local function snapTo(pos, rot)
     core.sendGlobalEvent('FLOW_SnapTo', { actor = mwSelf, position = pos, rotation = rot, debug = Log.on() })
@@ -190,12 +199,38 @@ function LedgeHangState:enter(plan, prevName)
 
     hangPos = plan.pos
     local lookDir = -wallNormal
-    snapTo(hangPos, util.transform.rotateZ(math.atan2(lookDir.x, lookDir.y)))
+    wallYaw = math.atan2(lookDir.x, lookDir.y)
+    HangDrive.beginView()
+    if prevName == "Shimmy" then
+        arriving = false
+    elseif HangDrive.latched then
+        arriving = false
+        snapTo(hangPos, util.transform.rotateZ(wallYaw))
+    else
+        arriving = true
+        arriveCheck = { t = 0, dist = (hangPos - mwSelf.position):length() }
+        nextLipCheck = SNAP_GRACE + ARRIVE_LATCH_TIME
+    end
 end
 
-function LedgeHangState:exit()
+function LedgeHangState:exit(nextName)
+    HangDrive.endView(nextName)
+    arriving = false
     lip = nil
     hangPos = nil
+end
+
+-- The body flown in to the spot, then held there facing the wall; the view
+-- stays the player's (core/hang_drive.lua).
+function LedgeHangState:frame(dt)
+    if not hangPos then return end
+    local v = util.vector3(0, 0, 0)
+    if arriving then
+        local dist
+        v, dist = Drive.toward(hangPos, ARRIVE_SPEED)
+        if dist <= ARRIVE_DONE then arriving = false; v = util.vector3(0, 0, 0) end
+    end
+    HangDrive.frame(dt, v, wallYaw)
 end
 
 -- Still on the ledge: where the hang put us, with a lip under the hands.
@@ -209,6 +244,22 @@ end
 
 function LedgeHangState:update(dt, syncData, inputData)
     timeInState = timeInState + dt
+
+    if arriving and arriveCheck then
+        arriveCheck.t = arriveCheck.t + dt
+        if arriveCheck.t >= ARRIVE_LATCH_TIME then
+            local dist = (hangPos - mwSelf.position):length()
+            if dist > ARRIVE_DONE and dist > arriveCheck.dist - 10.0 then
+                -- not flown: "player movement ignores animation" is off
+                HangDrive.latched = true
+                Log.print("[FLOW][hang] the hang was not flown in ('player movement ignores animation' "
+                    .. "is off?): snapping to ledges for this session")
+                arriving = false
+                snapTo(hangPos, util.transform.rotateZ(wallYaw))
+            end
+            arriveCheck = nil
+        end
+    end
 
     nextLipCheck = nextLipCheck - dt
     if nextLipCheck <= 0 then
