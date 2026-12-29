@@ -111,16 +111,6 @@ local function isYielded()
     return yieldCount > 0
 end
 
--- A one-off action by another mod (Hookshot: drawing it, a shot): a state
--- that only plays out a landing stands down at once, so the action is not
--- held up behind it. Nothing else changes; a mod that will hold the player
--- yields as before.
-local STANDS_DOWN_FOR_ACTIONS = { Stumble = true }
-local function standDownFor(owner)
-    assert(owner ~= nil, "I.Flow.standDownFor needs an owner name")
-    if STANDS_DOWN_FOR_ACTIONS[StateManager.getActiveStateName()] then standDown() end
-end
-
 local function onInit()
     EngineSync.init()
     StateManager.init(REGISTERED_STATES)
@@ -350,14 +340,13 @@ end
 return {
     interfaceName = "Flow",
     interface = {
-        version = 7,   -- 7: standDownFor
+        version = 6,
         thrown = thrown,
         findMantle = findMantle,
         mantle = mantle,
         yield = yield,
         resume = resume,
         isYielded = isYielded,
-        standDownFor = standDownFor,
         getState = function() return StateManager.getActiveStateName() end,
         handsBusy = function() return StateManager.handsBusy() end,
         getWallJumpRefusal = function() return WallJumpState.lastRefusal end,

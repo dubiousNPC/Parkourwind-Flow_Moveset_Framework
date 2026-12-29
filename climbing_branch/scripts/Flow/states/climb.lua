@@ -318,15 +318,12 @@ local function setClip(dt, cfg, dir, speedMult)
         local sameClip = clipKey ~= nil and clipKey:match("^[^|]*") == dir
         clipKey, clipSpeed = key, speed
         Anim.climb.speed, Anim.climb.profile = speed, profile
-        Anim.climb.velocity = speedMult * C.ANIM_REF_SPEED
         Anim.setVariant(dir)
         -- the same clip under another profile: its priorities change, replay it
         Anim.replay(sameClip or missing)
     elseif speed ~= clipSpeed then
         clipSpeed = speed
-        Anim.climb.velocity = speedMult * C.ANIM_REF_SPEED
-        local root = Anim.CLIMB_ROOT[Anim.current() or ""]
-        Anim.setPlaybackSpeed(root and math.max(0.4, math.min(2.5, Anim.climb.velocity / root)) or speed)
+        Anim.setPlaybackSpeed(speed)
     end
 end
 
@@ -660,9 +657,6 @@ end
 --          it refuses and the climb has its own way over:
 --   rise   up past the edge, flying, on a mantle clip
 --   cross  in onto the top. Then the wall is let go of: Idle.
--- The two pull-up parts' lengths at playback 1 (xParkourwind2CLIMBING1root.kf).
-local VAULT_RISE_CLIP, VAULT_CROSS_CLIP = 0.667, 0.833
-
 local function stepTop(dt, cfg, nativeFly)
     top.timer = top.timer + dt
     local yaw = math.atan2(-wallNormal.x, -wallNormal.y)
@@ -674,11 +668,7 @@ local function stepTop(dt, cfg, nativeFly)
         if top.timer < C.HANG_TIME then return nil end
 
         local ledge = top.lip or plan.ledgePos
-        -- 2026-12-28: with the climb's own way over and the two-part pull-up
-        -- (pwclimbvault1 / 2), the climb flies over itself: no teleporting
-        -- Mantle. FLOW's Mantle stays for a top the climb has no way over.
-        local ownVault = plan ~= nil and Anim.groupExists("pwclimbvault1") and Anim.groupExists("pwclimbvault2")
-        if not ownVault and StateManager.setState("Mantle", { ledge = ledge, vouched = true }) then
+        if StateManager.setState("Mantle", { ledge = ledge, vouched = true }) then
             trace("over the top: FLOW's Mantle")
             return nil   -- the state has changed: nothing more here
         end
@@ -696,19 +686,10 @@ local function stepTop(dt, cfg, nativeFly)
         -- the clip once over the whole way, as Rope Arrow's does
         local way = math.max(0, plan.riseFeet.z - pos.z) + (plan.standFeet - plan.riseFeet):length()
         top.limit = math.max(C.TOPOUT_TIMEOUT, way / C.TOPOUT_SPEED * 1.5 + 0.5)
+        Anim.climb.finishRate = Drive.clamp(C.MANTLE_CLIP_TIME * C.TOPOUT_SPEED / math.max(1, way), 0.2, 1.0)
         Anim.climb.profile = (cfg.animProfile == "anim_fullbody" and not fullBodyLatched)
             and "anim_fullbody" or "anim_hybrid"
-        if ownVault then
-            -- each part fitted to its own stretch of the way
-            local rise = math.max(1, plan.riseFeet.z - pos.z)
-            top.crossWay = math.max(1, (plan.standFeet - plan.riseFeet):length())
-            Anim.climb.finishRate = Drive.clamp(VAULT_RISE_CLIP * C.TOPOUT_SPEED / rise, 0.3, 2.0)
-            pose("ClimbVault", "rise", false)
-            top.vault = true
-        else
-            Anim.climb.finishRate = Drive.clamp(C.MANTLE_CLIP_TIME * C.TOPOUT_SPEED / math.max(1, way), 0.2, 1.0)
-            pose("ClimbMantle", nil, false)
-        end
+        pose("ClimbMantle", nil, false)
         top.phase, top.timer = "rise", 0
         return nil
     end
@@ -718,13 +699,7 @@ local function stepTop(dt, cfg, nativeFly)
     if top.phase == "rise" then
         local v, dist = Drive.toward(plan.riseFeet, C.TOPOUT_SPEED)
         cmd = { v = v, yaw = yaw, yawOnly = false, fly = nativeFly }
-        if pos.z >= plan.riseFeet.z - 6.0 or dist < 10.0 then
-            top.phase = "cross"
-            if top.vault then
-                Anim.climb.finishRate = Drive.clamp(VAULT_CROSS_CLIP * C.TOPOUT_SPEED / top.crossWay, 0.3, 2.0)
-                pose("ClimbVault", "cross", false)
-            end
-        end
+        if pos.z >= plan.riseFeet.z - 6.0 or dist < 10.0 then top.phase = "cross" end
     else
         local v, dist = Drive.toward(plan.standFeet, C.TOPOUT_SPEED)
         cmd = { v = v, yaw = yaw, yawOnly = false, fly = nativeFly }
@@ -805,8 +780,6 @@ end
 
 function ClimbState:update(dt, syncData, inputData)
     if dt <= 0 then return nil end
-    -- the up pair (pwclimb1r, pwclimb1l) plays one clip after the other
-    Anim.tickChain()
     return step(dt, inputData)
 end
 

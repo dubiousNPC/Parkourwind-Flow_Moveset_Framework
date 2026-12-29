@@ -266,8 +266,8 @@ I.Settings.registerGroup({
         {
             key = "animProfile",
             name = "Climbing Animation",
-            description = "Full body (default): the whole climb clip; FLOW is meant to be played with 'player movement ignores animation = true' in the engine's settings (if the clips stop the climb with it off, FLOW goes back to Hybrid for the session). Hybrid: arms and torso climb, the legs follow the engine's movement. None: no climb clips.",
-            default = "anim_fullbody", renderer = "select",
+            description = "Hybrid: arms and torso climb, the legs follow the engine's movement; safe with default engine settings. Full body: the whole climb clip, which needs 'player movement ignores animation = true' in the engine's settings (if it stops the climb, FLOW goes back to Hybrid for the session). None: no climb clips.",
+            default = "anim_hybrid", renderer = "select",
             argument = { l10n = MOD_ID, items = { "anim_hybrid", "anim_fullbody", "anim_none" } },
         },
         {
@@ -496,7 +496,7 @@ local CLIMB_DEFAULTS = {
     maxOverhangDeg = 16,       -- how far past vertical a wall may lean
     autoCornerWrap = true,     -- round an outer corner when moving sideways past it
     steerMode = "steer_wallFace",
-    animProfile = "anim_fullbody",
+    animProfile = "anim_hybrid",
     fpTiltCap = "tilt_off",
 }
 local climbCfg = nil
